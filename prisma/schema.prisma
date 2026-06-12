@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String         @id @default(cuid())
+  email            String         @unique
+  passwordHash     String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  profile          Profile?
+  sentLikes        Like[]         @relation("SentLikes")
+  receivedLikes    Like[]         @relation("ReceivedLikes")
+  sentMessages     Message[]      @relation("SentMessages")
+  matchesAsA       Match[]        @relation("UserA")
+  matchesAsB       Match[]        @relation("UserB")
+  posts            Post[]
+  postLikes        PostLike[]
+  comments         Comment[]
+  followers        Follow[]       @relation("Following")
+  following        Follow[]       @relation("Followers")
+  conversationsA   Conversation[] @relation("ConvUserA")
+  conversationsB   Conversation[] @relation("ConvUserB")
+  directMessages   DirectMessage[]
+  callsMade        VoiceCall[]    @relation("CallsMade")
+  callsReceived    VoiceCall[]    @relation("CallsReceived")
+}
+
+model Profile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  age           Int
+  gender        String
+  lookingFor    String
+  bio           String   @default("")
+  city          String
+  country       String
+  countryCode   String   @default("")
+  latitude      Float?
+  longitude     Float?
+  photoUrl      String
+  interests     String   @default("[]")
+  languages     String   @default("[]")
+  isComplete    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Like {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  fromUser   User     @relation("SentLikes", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("ReceivedLikes", fields: [toUserId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([fromUserId, toUserId])
+}
+
+model Match {
+  id        String    @id @default(cuid())
+  userAId   String
+  userBId   String
+  userA     User      @relation("UserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User      @relation("UserB", fields: [userBId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  messages  Message[]
+
+  @@unique([userAId, userBId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  matchId   String
+  senderId  String
+  content   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  sender    User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+}
+
+model Conversation {
+  id        String          @id @default(cuid())
+  userAId   String
+  userBId   String
+  userA     User            @relation("ConvUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User            @relation("ConvUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages  DirectMessage[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@unique([userAId, userBId])
+}
+
+model DirectMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String
+  read           Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+}
+
+model VoiceCall {
+  id         String    @id @default(cuid())
+  callerId   String
+  calleeId   String
+  status     String    @default("ringing")
+  offer      String?
+  answer     String?
+  iceCaller  String    @default("[]")
+  iceCallee  String    @default("[]")
+  createdAt  DateTime  @default(now())
+  endedAt    DateTime?
+  caller     User      @relation("CallsMade", fields: [callerId], references: [id], onDelete: Cascade)
+  callee     User      @relation("CallsReceived", fields: [calleeId], references: [id], onDelete: Cascade)
+}
+
+model Post {
+  id        String     @id @default(cuid())
+  authorId  String
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content   String
+  imageUrl  String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  likes     PostLike[]
+  comments  Comment[]
+}
+
+model PostLike {
+  id        String   @id @default(cuid())
+  userId    String
+  postId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, postId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  follower    User     @relation("Followers", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+}
