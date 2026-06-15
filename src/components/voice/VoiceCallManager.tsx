@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Image from "next/image";
-import { Phone, PhoneOff, Mic, MicOff } from "lucide-react";
+import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import {
   createPeerConnection,
-  getLocalAudioStream,
+  getLocalMediaStream,
   parseIceCandidates,
+  type CallType,
 } from "@/lib/webrtc";
+import { authFetch } from "@/lib/api";
 
 type CallUser = { id: string; name: string; photoUrl: string };
 
@@ -15,6 +17,7 @@ type CallState = {
   callId: string;
   isCaller: boolean;
   otherUser: CallUser;
+  callType: CallType;
   status: "ringing" | "connecting" | "active" | "ended";
 };
 
@@ -23,16 +26,32 @@ export function VoiceCallManager() {
   const [incoming, setIncoming] = useState<{
     callId: string;
     caller: CallUser;
+    callType: CallType;
   } | null>(null);
   const [muted, setMuted] = useState(false);
+  const [cameraOff, setCameraOff] = useState(false);
   const [duration, setDuration] = useState(0);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const appliedIceRef = useRef({ caller: 0, callee: 0 });
+  const callTypeRef = useRef<CallType>("voice");
+
+  const attachRemoteStream = useCallback((stream: MediaStream) => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = stream;
+      remoteAudioRef.current.play().catch(() => {});
+    }
+    if (remoteVideoRef.current && callTypeRef.current === "video") {
+      remoteVideoRef.current.srcObject = stream;
+      remoteVideoRef.current.play().catch(() => {});
+    }
+  }, []);
 
   const cleanup = useCallback(() => {
     if (pollRef.current) clearInterval(pollRef.current);
@@ -41,14 +60,18 @@ export function VoiceCallManager() {
     pcRef.current?.close();
     pcRef.current = null;
     localStreamRef.current = null;
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
     appliedIceRef.current = { caller: 0, callee: 0 };
+    callTypeRef.current = "voice";
     setMuted(false);
+    setCameraOff(false);
     setDuration(0);
   }, []);
 
   const endCall = useCallback(
     async (callId: string) => {
-      await fetch(`/api/calls/${callId}`, {
+      await authFetch(`/api/calls/${callId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "end" }),
@@ -61,16 +84,22 @@ export function VoiceCallManager() {
   );
 
   async function sendIce(callId: string, candidate: RTCIceCandidate) {
-    await fetch(`/api/calls/${callId}`, {
+    await authFetch(`/api/calls/${callId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "ice", candidate: JSON.stringify(candidate.toJSON()) }),
     });
   }
 
-  async function setupPeer(callId: string, isCaller: boolean) {
-    const stream = await getLocalAudioStream();
+  async function setupPeer(callId: string, isCaller: boolean, callType: CallType) {
+    callTypeRef.current = callType;
+    const stream = await getLocalMediaStream(callType === "video");
     localStreamRef.current = stream;
+
+    if (localVideoRef.current && callType === "video") {
+      localVideoRef.current.srcObject = stream;
+      localVideoRef.current.play().catch(() => {});
+    }
 
     const pc = createPeerConnection((candidate) => sendIce(callId, candidate));
     pcRef.current = pc;
@@ -78,16 +107,13 @@ export function VoiceCallManager() {
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
     pc.ontrack = (e) => {
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = e.streams[0];
-        remoteAudioRef.current.play().catch(() => {});
-      }
+      attachRemoteStream(e.streams[0]);
     };
 
     if (isCaller) {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await fetch(`/api/calls/${callId}`, {
+      await authFetch(`/api/calls/${callId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "offer", offer: JSON.stringify(offer) }),
@@ -98,7 +124,7 @@ export function VoiceCallManager() {
   }
 
   async function pollSignaling(callId: string, isCaller: boolean) {
-    const res = await fetch(`/api/calls/${callId}`);
+    const res = await authFetch(`/api/calls/${callId}`);
     const data = await res.json();
     if (!res.ok || !data.call) return;
 
@@ -118,7 +144,7 @@ export function VoiceCallManager() {
       await pc.setRemoteDescription(JSON.parse(c.offer));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      await fetch(`/api/calls/${callId}`, {
+      await authFetch(`/api/calls/${callId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "answer", answer: JSON.stringify(answer) }),
@@ -148,12 +174,12 @@ export function VoiceCallManager() {
   }
 
   const startCall = useCallback(
-    async (calleeId: string, callee: CallUser) => {
+    async (calleeId: string, callee: CallUser, callType: CallType) => {
       try {
-        const res = await fetch("/api/calls", {
+        const res = await authFetch("/api/calls", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ calleeId }),
+          body: JSON.stringify({ calleeId, callType }),
         });
         const data = await res.json();
         if (!res.ok) return;
@@ -162,10 +188,11 @@ export function VoiceCallManager() {
           callId: data.call.id,
           isCaller: true,
           otherUser: callee,
+          callType,
           status: "connecting",
         });
 
-        await setupPeer(data.call.id, true);
+        await setupPeer(data.call.id, true, callType);
 
         pollRef.current = setInterval(() => pollSignaling(data.call.id, true), 1500);
       } catch {
@@ -173,60 +200,83 @@ export function VoiceCallManager() {
         setCall(null);
       }
     },
-    [cleanup]
+    [attachRemoteStream, cleanup]
   );
 
   const acceptCall = useCallback(
-    async (callId: string, caller: CallUser) => {
+    async (callId: string, caller: CallUser, callType: CallType) => {
       setIncoming(null);
-      setCall({ callId, isCaller: false, otherUser: caller, status: "connecting" });
+      setCall({ callId, isCaller: false, otherUser: caller, callType, status: "connecting" });
 
-      await fetch(`/api/calls/${callId}`, {
+      await authFetch(`/api/calls/${callId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "accept" }),
       });
 
-      await setupPeer(callId, false);
+      await setupPeer(callId, false, callType);
       pollRef.current = setInterval(() => pollSignaling(callId, false), 1500);
     },
-    []
+    [attachRemoteStream]
   );
 
-  const declineCall = useCallback(
-    async (callId: string) => {
-      await fetch(`/api/calls/${callId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "decline" }),
-      });
-      setIncoming(null);
-    },
-    []
-  );
+  const declineCall = useCallback(async (callId: string) => {
+    await authFetch(`/api/calls/${callId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "decline" }),
+    });
+    setIncoming(null);
+  }, []);
 
   useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { userId: string; user: CallUser };
-      startCall(detail.userId, detail.user);
+    const onVoice = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        userId: string;
+        user: CallUser;
+      };
+      startCall(detail.userId, detail.user, "voice");
     };
-    window.addEventListener("voice-call-start", handler);
-    return () => window.removeEventListener("voice-call-start", handler);
+    const onVideo = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        userId: string;
+        user: CallUser;
+      };
+      startCall(detail.userId, detail.user, "video");
+    };
+    window.addEventListener("voice-call-start", onVoice);
+    window.addEventListener("video-call-start", onVideo);
+    return () => {
+      window.removeEventListener("voice-call-start", onVoice);
+      window.removeEventListener("video-call-start", onVideo);
+    };
   }, [startCall]);
 
   useEffect(() => {
     const interval = setInterval(async () => {
       if (call || incoming) return;
-      const res = await fetch("/api/calls");
+      const res = await authFetch("/api/calls");
       const data = await res.json();
       if (data.incoming) {
-        setIncoming({ callId: data.incoming.id, caller: data.incoming.caller });
+        setIncoming({
+          callId: data.incoming.id,
+          caller: data.incoming.caller,
+          callType: data.incoming.callType === "video" ? "video" : "voice",
+        });
       }
     }, 3000);
     return () => clearInterval(interval);
   }, [call, incoming]);
 
   useEffect(() => () => cleanup(), [cleanup]);
+
+  useEffect(() => {
+    if (call?.callType !== "video") return;
+    if (localVideoRef.current && localStreamRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.play().catch(() => {});
+    }
+  }, [call?.callId, call?.callType, call?.status]);
 
   function toggleMute() {
     localStreamRef.current?.getAudioTracks().forEach((t) => {
@@ -235,17 +285,36 @@ export function VoiceCallManager() {
     setMuted(!muted);
   }
 
+  function toggleCamera() {
+    localStreamRef.current?.getVideoTracks().forEach((t) => {
+      t.enabled = cameraOff;
+    });
+    setCameraOff(!cameraOff);
+  }
+
   function formatDuration(s: number) {
     const m = Math.floor(s / 60);
     const sec = s % 60;
     return `${m}:${sec.toString().padStart(2, "0")}`;
   }
 
-  if (!call && !incoming) return <audio ref={remoteAudioRef} autoPlay playsInline />;
+  const isVideo = call?.callType === "video";
+  const incomingIsVideo = incoming?.callType === "video";
+
+  if (!call && !incoming) {
+    return (
+      <>
+        <audio ref={remoteAudioRef} autoPlay playsInline />
+        <video ref={remoteVideoRef} autoPlay playsInline className="hidden" />
+        <video ref={localVideoRef} autoPlay playsInline muted className="hidden" />
+      </>
+    );
+  }
 
   return (
     <>
       <audio ref={remoteAudioRef} autoPlay playsInline />
+      {!isVideo && <video ref={remoteVideoRef} autoPlay playsInline className="hidden" />}
 
       {incoming && !call && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
@@ -259,7 +328,19 @@ export function VoiceCallManager() {
                 sizes="80px"
               />
             </div>
-            <p className="text-sm text-slate-400">Incoming voice call</p>
+            <p className="flex items-center justify-center gap-2 text-sm text-slate-400">
+              {incomingIsVideo ? (
+                <>
+                  <Video className="h-4 w-4" />
+                  Incoming video call
+                </>
+              ) : (
+                <>
+                  <Phone className="h-4 w-4" />
+                  Incoming voice call
+                </>
+              )}
+            </p>
             <h2 className="mb-6 text-xl font-bold text-white">{incoming.caller.name}</h2>
             <div className="flex justify-center gap-4">
               <button
@@ -269,17 +350,79 @@ export function VoiceCallManager() {
                 <PhoneOff className="h-6 w-6" />
               </button>
               <button
-                onClick={() => acceptCall(incoming.callId, incoming.caller)}
+                onClick={() =>
+                  acceptCall(incoming.callId, incoming.caller, incoming.callType)
+                }
                 className="flex h-14 w-14 animate-pulse items-center justify-center rounded-full bg-green-500 text-white"
               >
-                <Phone className="h-6 w-6" />
+                {incomingIsVideo ? (
+                  <Video className="h-6 w-6" />
+                ) : (
+                  <Phone className="h-6 w-6" />
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {call && (
+      {call && isVideo && (
+        <div className="fixed inset-0 z-[100] bg-black">
+          <video
+            ref={remoteVideoRef}
+            autoPlay
+            playsInline
+            className="h-full w-full object-cover"
+          />
+          <video
+            ref={localVideoRef}
+            autoPlay
+            playsInline
+            muted
+            className="absolute right-4 top-20 z-10 h-36 w-28 rounded-xl border-2 border-white/20 object-cover shadow-lg sm:h-44 sm:w-32"
+          />
+
+          <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-4 pb-8 pt-6">
+            <h2 className="text-lg font-bold text-white">{call.otherUser.name}</h2>
+            <p className="text-sm text-slate-300">
+              {call.status === "active"
+                ? formatDuration(duration)
+                : call.status === "connecting"
+                  ? "Connecting..."
+                  : "Calling..."}
+            </p>
+          </div>
+
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-6 pb-10 pt-16">
+            <div className="flex items-center justify-center gap-5">
+              <button
+                onClick={toggleMute}
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/25"
+              >
+                {muted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+              </button>
+              <button
+                onClick={() => endCall(call.callId)}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30"
+              >
+                <PhoneOff className="h-7 w-7" />
+              </button>
+              <button
+                onClick={toggleCamera}
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/25"
+              >
+                {cameraOff ? (
+                  <VideoOff className="h-6 w-6" />
+                ) : (
+                  <Video className="h-6 w-6" />
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {call && !isVideo && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gradient-to-b from-slate-900 to-slate-950 p-4">
           <div className="w-full max-w-sm text-center">
             <div className="relative mx-auto mb-6 h-28 w-28">
@@ -327,5 +470,11 @@ export function VoiceCallManager() {
 export function startVoiceCall(userId: string, user: CallUser) {
   window.dispatchEvent(
     new CustomEvent("voice-call-start", { detail: { userId, user } })
+  );
+}
+
+export function startVideoCall(userId: string, user: CallUser) {
+  window.dispatchEvent(
+    new CustomEvent("video-call-start", { detail: { userId, user } })
   );
 }

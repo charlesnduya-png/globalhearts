@@ -4,10 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ callId: string }> }
 ) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -33,6 +33,7 @@ export async function GET(
     call: {
       id: call.id,
       status: call.status,
+      callType: call.callType,
       isCaller,
       offer: call.offer,
       answer: call.answer,
@@ -58,7 +59,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ callId: string }> }
 ) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

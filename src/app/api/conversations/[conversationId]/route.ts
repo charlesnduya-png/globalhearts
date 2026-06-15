@@ -3,12 +3,13 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getOtherUserId as getConvOtherUserId } from "@/lib/conversations";
+import { isUserOnline } from "@/lib/presence";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -51,6 +52,7 @@ export async function GET(
         id: otherUser.id,
         name: otherUser.profile?.name || "Unknown",
         photoUrl: otherUser.profile?.photoUrl || "",
+        isOnline: isUserOnline(otherUser.lastActiveAt),
       },
     },
     messages: conversation.messages.map((m) => ({
@@ -70,7 +72,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

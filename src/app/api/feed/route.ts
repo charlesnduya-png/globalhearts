@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { formatPost } from "@/lib/social";
 
 export async function GET(request: Request) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

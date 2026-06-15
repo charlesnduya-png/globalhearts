@@ -3,8 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { MessageCircle, Phone } from "lucide-react";
-import { startVoiceCall } from "@/components/voice/VoiceCallManager";
+import { MessageCircle, Phone, Video } from "lucide-react";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { authFetch } from "@/lib/api";
+import { startVoiceCall, startVideoCall } from "@/components/voice/VoiceCallManager";
+import { AvatarWithStatus } from "@/components/presence/AvatarWithStatus";
+import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
 
 type Conversation = {
   id: string;
@@ -15,19 +19,27 @@ type Conversation = {
     photoUrl: string;
     city: string;
     country: string;
+    isOnline?: boolean;
   };
   lastMessage: { content: string; isMine: boolean } | null;
 };
 
 export default function MessagesPage() {
+  const { t } = useLocale();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/conversations")
-      .then((r) => r.json())
-      .then((data) => setConversations(data.conversations || []))
-      .finally(() => setLoading(false));
+    function loadConversations() {
+      authFetch("/api/conversations")
+        .then((r) => r.json())
+        .then((data) => setConversations(data.conversations || []))
+        .finally(() => setLoading(false));
+    }
+
+    loadConversations();
+    const interval = setInterval(loadConversations, 30_000);
+    return () => clearInterval(interval);
   }, []);
 
   if (loading) {
@@ -41,10 +53,8 @@ export default function MessagesPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Messages</h1>
-        <p className="text-sm text-slate-400">
-          Text anyone · Voice call from any chat
-        </p>
+        <h1 className="text-2xl font-bold text-white">{t("messagesTitle")}</h1>
+        <p className="text-sm text-slate-400">{t("messagesDesc")}</p>
       </div>
 
       {conversations.length === 0 ? (
@@ -73,18 +83,21 @@ export default function MessagesPage() {
                 }
                 className="flex min-w-0 flex-1 items-center gap-4"
               >
-                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full">
-                  <Image
-                    src={conv.user.photoUrl}
-                    alt={conv.user.name}
-                    fill
-                    className="object-cover"
-                    sizes="48px"
-                  />
-                </div>
+                <AvatarWithStatus online={conv.user.isOnline} className="h-12 w-12">
+                  <div className="relative h-12 w-12 overflow-hidden rounded-full">
+                    <Image
+                      src={conv.user.photoUrl}
+                      alt={conv.user.name}
+                      fill
+                      className="object-cover"
+                      sizes="48px"
+                    />
+                  </div>
+                </AvatarWithStatus>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold text-white">{conv.user.name}</h3>
+                    <OnlineStatusBadge online={conv.user.isOnline} />
                     {conv.type === "match" && (
                       <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] text-rose-300">
                         Match
@@ -101,19 +114,34 @@ export default function MessagesPage() {
                   </p>
                 </div>
               </Link>
-              <button
-                onClick={() =>
-                  startVoiceCall(conv.user.id, {
-                    id: conv.user.id,
-                    name: conv.user.name,
-                    photoUrl: conv.user.photoUrl,
-                  })
-                }
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-500/20 text-green-400 transition hover:bg-green-500/30"
-                title="Voice call"
-              >
-                <Phone className="h-4 w-4" />
-              </button>
+              <div className="flex shrink-0 gap-1">
+                <button
+                  onClick={() =>
+                    startVoiceCall(conv.user.id, {
+                      id: conv.user.id,
+                      name: conv.user.name,
+                      photoUrl: conv.user.photoUrl,
+                    })
+                  }
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-green-500/20 text-green-400 transition hover:bg-green-500/30"
+                  title="Voice call"
+                >
+                  <Phone className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() =>
+                    startVideoCall(conv.user.id, {
+                      id: conv.user.id,
+                      name: conv.user.name,
+                      photoUrl: conv.user.photoUrl,
+                    })
+                  }
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-500/20 text-violet-400 transition hover:bg-violet-500/30"
+                  title="Video call"
+                >
+                  <Video className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

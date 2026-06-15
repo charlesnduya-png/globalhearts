@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Heart } from "lucide-react";
+import { Heart, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { setAuthToken } from "@/lib/api";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -23,7 +22,11 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+        credentials: "include",
       });
       const data = await res.json();
 
@@ -32,8 +35,9 @@ export default function LoginPage() {
         return;
       }
 
-      router.push(data.hasProfile ? "/app/feed" : "/onboarding");
-      router.refresh();
+      if (data.token) setAuthToken(data.token);
+
+      window.location.href = data.hasProfile ? "/app/feed" : "/onboarding";
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -42,7 +46,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link href="/" className="mb-6 inline-flex items-center gap-2">
@@ -53,8 +57,10 @@ export default function LoginPage() {
               Global<span className="text-rose-400">Hearts</span>
             </span>
           </Link>
-          <h1 className="text-2xl font-bold text-white">Welcome back</h1>
-          <p className="mt-2 text-slate-400">Log in to continue your journey</p>
+          <h1 className="text-2xl font-bold text-white">Log In</h1>
+          <p className="mt-2 text-slate-400">
+            Already have an account? Enter your email and password
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="glass space-y-4 rounded-2xl p-6 sm:p-8">
@@ -69,6 +75,7 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
+            autoComplete="email"
             required
           />
           <Input
@@ -76,23 +83,37 @@ export default function LoginPage() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
+            placeholder="Your password"
+            autoComplete="current-password"
             required
           />
-          <Button type="submit" loading={loading} className="w-full">
+          <Button
+            type="submit"
+            loading={loading}
+            className="w-full gap-2 py-3.5 text-base shadow-lg shadow-rose-500/30"
+          >
+            <LogIn className="h-5 w-5" />
             Log In
           </Button>
+          <p className="text-center text-sm">
+            <Link href="/forgot-password" className="text-rose-400 hover:text-rose-300">
+              Forgot your password?
+            </Link>
+          </p>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-400">
-          Don&apos;t have an account?{" "}
-          <Link href="/register" className="font-medium text-rose-400 hover:text-rose-300">
-            Sign up free
+        <div className="mt-8 text-center">
+          <p className="mb-4 text-sm text-slate-500">Don&apos;t have an account yet?</p>
+          <Link
+            href="/register"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-violet-600 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-rose-500/30 transition hover:from-rose-400 hover:to-violet-500 active:scale-[0.98]"
+          >
+            Sign Up — Create Account
           </Link>
-        </p>
+        </div>
 
-        <p className="mt-4 text-center text-xs text-slate-600">
-          Demo: demo@globalhearts.com / password123
+        <p className="mt-6 text-center text-xs text-slate-600">
+          Demo account: demo@globalhearts.com / password123
         </p>
       </div>
     </div>

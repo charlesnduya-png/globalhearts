@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
-import { COUNTRIES } from "@/lib/constants";
+import { getSession, refreshSessionResponse } from "@/lib/auth";
+import { findCountry } from "@/lib/countries";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const schema = z.object({
   name: z.string().min(2).max(50),
@@ -12,13 +15,13 @@ const schema = z.object({
   bio: z.string().max(500).optional(),
   city: z.string().min(1),
   country: z.string().min(1),
-  photoUrl: z.string().url(),
+  photoUrl: z.string().min(1),
   interests: z.array(z.string()).max(10),
   languages: z.array(z.string()).max(5),
 });
 
-export async function GET() {
-  const session = await getSession();
+export async function GET(request: Request) {
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -31,7 +34,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -40,36 +43,45 @@ export async function POST(request: Request) {
     const body = await request.json();
     const data = schema.parse(body);
 
-    const countryData = COUNTRIES.find((c) => c.name === data.country);
+    const countryData = findCountry(data.country);
+    if (!countryData) {
+      return NextResponse.json(
+        { error: "Please select a valid country from the list" },
+        { status: 400 }
+      );
+    }
 
     const profile = await prisma.profile.upsert({
       where: { userId: session.id },
       create: {
         userId: session.id,
         ...data,
-        countryCode: countryData?.code || "",
-        latitude: countryData?.lat,
-        longitude: countryData?.lng,
+        country: countryData.name,
+        countryCode: countryData.code,
+        latitude: countryData.lat,
+        longitude: countryData.lng,
         interests: JSON.stringify(data.interests),
         languages: JSON.stringify(data.languages),
         isComplete: true,
       },
       update: {
         ...data,
-        countryCode: countryData?.code || "",
-        latitude: countryData?.lat,
-        longitude: countryData?.lng,
+        country: countryData.name,
+        countryCode: countryData.code,
+        latitude: countryData.lat,
+        longitude: countryData.lng,
         interests: JSON.stringify(data.interests),
         languages: JSON.stringify(data.languages),
         isComplete: true,
       },
     });
 
-    return NextResponse.json({ profile });
+    return refreshSessionResponse(session.id, { profile, success: true }, true);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors[0].message }, { status: 400 });
     }
+    console.error("Profile save error:", error);
     return NextResponse.json({ error: "Failed to save profile" }, { status: 500 });
   }
 }

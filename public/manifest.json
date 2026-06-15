@@ -1,0 +1,20 @@
+{
+  "name": "Global Hearts — The Best Dating Site in the World",
+  "short_name": "GlobalHearts",
+  "description": "The best dating site in the world. Match, chat, video call, and find love in 190+ countries.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#f43f5e",
+  "orientation": "portrait-primary",
+  "categories": ["social", "lifestyle", "dating"],
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

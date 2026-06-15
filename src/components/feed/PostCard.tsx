@@ -2,8 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { Heart, MessageCircle, MapPin, Send, UserPlus, UserCheck } from "lucide-react";
+import { SmartImage } from "@/components/ui/SmartImage";
+import { AdaptiveMediaFrame } from "@/components/ui/AdaptiveMediaFrame";
+import {
+  Heart,
+  MessageCircle,
+  MapPin,
+  Send,
+  UserPlus,
+  UserCheck,
+  Trash2,
+} from "lucide-react";
+import { authFetch } from "@/lib/api";
 import { countryFlag, timeAgo } from "@/lib/social";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +21,7 @@ export type PostData = {
   id: string;
   content: string;
   imageUrl: string | null;
+  mediaType?: "image" | "video" | null;
   createdAt: string;
   likeCount: number;
   commentCount: number;
@@ -36,19 +47,46 @@ export type PostData = {
 export function PostCard({
   post,
   onUpdate,
+  onDelete,
 }: {
   post: PostData;
   onUpdate?: (post: PostData) => void;
+  onDelete?: (postId: string) => void;
 }) {
   const [showComments, setShowComments] = useState(false);
   const [likeCount, setLikeCount] = useState(post.likeCount);
   const [isLiked, setIsLiked] = useState(post.isLiked);
   const [comments, setComments] = useState(post.comments || []);
   const [commentCount, setCommentCount] = useState(post.commentCount);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsLoaded, setCommentsLoaded] = useState(
+    (post.comments?.length ?? 0) > 0
+  );
   const [newComment, setNewComment] = useState("");
   const [loading, setLoading] = useState(false);
   const [following, setFollowing] = useState(post.isFollowingAuthor ?? false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function deletePost() {
+    if (
+      !post.isOwnPost ||
+      deleting ||
+      !confirm("Delete this post? This cannot be undone.")
+    ) {
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      const res = await authFetch(`/api/posts/${post.id}`, { method: "DELETE" });
+      if (res.ok) {
+        onDelete?.(post.id);
+      }
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function toggleFollow() {
     setFollowLoading(true);
@@ -66,7 +104,7 @@ export function PostCard({
   }
 
   async function toggleLike() {
-    const res = await fetch(`/api/posts/${post.id}/like`, { method: "POST" });
+    const res = await authFetch(`/api/posts/${post.id}/like`, { method: "POST" });
     const data = await res.json();
     if (res.ok) {
       setIsLiked(data.liked);
@@ -75,12 +113,33 @@ export function PostCard({
     }
   }
 
+  async function loadComments() {
+    if (commentsLoaded || commentsLoading) return;
+    setCommentsLoading(true);
+    try {
+      const res = await authFetch(`/api/posts/${post.id}/comments`);
+      const data = await res.json();
+      if (res.ok) {
+        setComments(data.comments || []);
+        setCommentsLoaded(true);
+      }
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  async function toggleComments() {
+    const next = !showComments;
+    setShowComments(next);
+    if (next) await loadComments();
+  }
+
   async function submitComment(e: React.FormEvent) {
     e.preventDefault();
     if (!newComment.trim() || loading) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/posts/${post.id}/comments`, {
+      const res = await authFetch(`/api/posts/${post.id}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: newComment.trim() }),
@@ -89,6 +148,7 @@ export function PostCard({
       if (res.ok) {
         setComments((prev) => [...prev, data.comment]);
         setCommentCount((c) => c + 1);
+        setCommentsLoaded(true);
         setNewComment("");
       }
     } finally {
@@ -100,7 +160,7 @@ export function PostCard({
     <article className="glass overflow-hidden rounded-2xl">
       <div className="flex items-center gap-3 p-4">
         <Link href={`/app/users/${post.author.id}`} className="relative h-11 w-11 shrink-0">
-          <Image
+          <SmartImage
             src={post.author.photoUrl}
             alt={post.author.name}
             fill
@@ -123,7 +183,17 @@ export function PostCard({
             {timeAgo(post.createdAt)}
           </p>
         </div>
-        {!post.isOwnPost && (
+        {post.isOwnPost ? (
+          <button
+            onClick={deletePost}
+            disabled={deleting}
+            title="Delete post"
+            className="flex items-center gap-1 rounded-full bg-red-500/10 px-3 py-1 text-xs font-medium text-red-400 transition hover:bg-red-500/20 disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {deleting ? "Deleting..." : "Delete"}
+          </button>
+        ) : (
           <button
             onClick={toggleFollow}
             disabled={followLoading}
@@ -156,15 +226,22 @@ export function PostCard({
       </div>
 
       {post.imageUrl && (
-        <div className="relative aspect-video w-full">
-          <Image
-            src={post.imageUrl}
-            alt="Post image"
-            fill
-            className="object-cover"
-            sizes="(max-width: 640px) 100vw, 600px"
-          />
-        </div>
+        <AdaptiveMediaFrame
+          src={post.imageUrl}
+          alt="Post media"
+          mediaType={post.mediaType}
+          sizes="(max-width: 640px) 100vw, 600px"
+        />
+      )}
+
+      {commentCount > 0 && !showComments && (
+        <button
+          type="button"
+          onClick={toggleComments}
+          className="px-4 pb-2 text-left text-sm text-slate-500 transition hover:text-violet-300"
+        >
+          View {commentCount === 1 ? "1 comment" : `all ${commentCount} comments`}
+        </button>
       )}
 
       <div className="flex items-center gap-6 border-t border-white/5 px-4 py-3">
@@ -179,8 +256,11 @@ export function PostCard({
           {likeCount > 0 && likeCount}
         </button>
         <button
-          onClick={() => setShowComments(!showComments)}
-          className="flex items-center gap-1.5 text-sm text-slate-400 transition hover:text-violet-400"
+          onClick={toggleComments}
+          className={cn(
+            "flex items-center gap-1.5 text-sm transition",
+            showComments ? "text-violet-400" : "text-slate-400 hover:text-violet-400"
+          )}
         >
           <MessageCircle className="h-5 w-5" />
           {commentCount > 0 && commentCount}
@@ -189,28 +269,40 @@ export function PostCard({
 
       {showComments && (
         <div className="border-t border-white/5 px-4 py-3">
-          {comments.length > 0 && (
+          {commentsLoading ? (
+            <div className="mb-3 flex justify-center py-4">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />
+            </div>
+          ) : comments.length > 0 ? (
             <div className="mb-3 space-y-2">
               {comments.map((c) => (
                 <div key={c.id} className="flex gap-2">
-                  <div className="relative h-7 w-7 shrink-0">
-                    <Image
+                  <Link href={`/app/users/${c.author.id}`} className="relative h-7 w-7 shrink-0">
+                    <SmartImage
                       src={c.author.photoUrl}
                       alt={c.author.name}
                       fill
                       className="rounded-full object-cover"
                       sizes="28px"
                     />
-                  </div>
+                  </Link>
                   <div className="min-w-0 flex-1 rounded-xl bg-white/5 px-3 py-2">
-                    <span className="text-xs font-semibold text-rose-300">
-                      {c.author.name}
-                    </span>
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <Link
+                        href={`/app/users/${c.author.id}`}
+                        className="text-xs font-semibold text-rose-300 hover:text-rose-200"
+                      >
+                        {c.author.name}
+                      </Link>
+                      <span className="text-[10px] text-slate-500">{timeAgo(c.createdAt)}</span>
+                    </div>
                     <p className="text-sm text-slate-300">{c.content}</p>
                   </div>
                 </div>
               ))}
             </div>
+          ) : (
+            <p className="mb-3 text-center text-sm text-slate-500">No comments yet</p>
           )}
           <form onSubmit={submitComment} className="flex gap-2">
             <input

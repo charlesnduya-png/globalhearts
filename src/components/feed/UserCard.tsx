@@ -5,8 +5,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Users, MessageCircle } from "lucide-react";
+import { authFetch } from "@/lib/api";
 import { countryFlag } from "@/lib/social";
 import { cn } from "@/lib/utils";
+import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
 
 export type UserCardData = {
   id: string;
@@ -20,6 +22,7 @@ export type UserCardData = {
   interests: string[];
   followerCount: number;
   isFollowing: boolean;
+  isOnline?: boolean;
 };
 
 export function UserCard({
@@ -40,7 +43,7 @@ export function UserCard({
     e.stopPropagation();
     setMsgLoading(true);
     try {
-      const res = await fetch("/api/conversations", {
+      const res = await authFetch("/api/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: user.id }),
@@ -55,7 +58,7 @@ export function UserCard({
   async function toggleFollow() {
     setLoading(true);
     try {
-      const res = await fetch("/api/follow", {
+      const res = await authFetch("/api/follow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: user.id }),
@@ -84,9 +87,12 @@ export function UserCard({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
           <div className="absolute bottom-3 left-3">
-            <h3 className="text-lg font-bold text-white">
-              {user.name}, {user.age}
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-bold text-white">
+                {user.name}, {user.age}
+              </h3>
+              <OnlineStatusBadge online={user.isOnline} />
+            </div>
             <p className="flex items-center gap-1 text-xs text-slate-300">
               {countryFlag(user.countryCode)} {user.city}, {user.country}
             </p>

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { destroySession } from "@/lib/auth";
+import { clearSessionCookie } from "@/lib/auth";
+
+export const runtime = "nodejs";
 
 export async function POST() {
-  await destroySession();
-  return NextResponse.json({ success: true });
+  const response = NextResponse.json({ success: true });
+  clearSessionCookie(response);
+  return response;
 }

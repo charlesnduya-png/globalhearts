@@ -4,13 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { createMatchIfMutual } from "@/lib/matching";
 
+export const runtime = "nodejs";
+
 const schema = z.object({
   toUserId: z.string(),
   action: z.enum(["like", "pass"]),
 });
 
 export async function POST(request: Request) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -24,6 +26,13 @@ export async function POST(request: Request) {
     }
 
     if (action === "pass") {
+      await prisma.pass.upsert({
+        where: {
+          fromUserId_toUserId: { fromUserId: session.id, toUserId },
+        },
+        create: { fromUserId: session.id, toUserId },
+        update: {},
+      });
       return NextResponse.json({ success: true, matched: false });
     }
 

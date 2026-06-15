@@ -2,11 +2,16 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Globe, Users, RefreshCw } from "lucide-react";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { WorldwideBanner } from "@/components/layout/WorldwideBanner";
 import { CreatePost } from "@/components/feed/CreatePost";
+import { StoriesBar } from "@/components/stories/StoriesBar";
 import { PostCard, type PostData } from "@/components/feed/PostCard";
+import { authFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export default function FeedPage() {
+  const { t } = useLocale();
   const [posts, setPosts] = useState<PostData[]>([]);
   const [filter, setFilter] = useState<"global" | "following">("global");
   const [loading, setLoading] = useState(true);
@@ -15,7 +20,7 @@ export default function FeedPage() {
   const loadFeed = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/feed?filter=${filter}`);
+      const res = await authFetch(`/api/feed?filter=${filter}`);
       const data = await res.json();
       if (res.ok) setPosts(data.posts);
     } finally {
@@ -25,22 +30,27 @@ export default function FeedPage() {
 
   useEffect(() => {
     loadFeed();
-    fetch("/api/profile")
+    authFetch("/api/profile")
       .then((r) => r.json())
       .then((d) => setUserPhoto(d.profile?.photoUrl));
   }, [loadFeed]);
 
   function handlePostCreated(post: PostData) {
-    setPosts((prev) => [post, ...prev]);
+    setPosts((prev) => [{ ...post, isOwnPost: true }, ...prev]);
+  }
+
+  function handlePostDeleted(postId: string) {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
   }
 
   return (
     <div className="mx-auto max-w-xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">World Feed</h1>
-        <p className="text-sm text-slate-400">
-          See what people are sharing across the globe
-        </p>
+      <WorldwideBanner />
+      <StoriesBar />
+
+      <div className="mb-6 mt-2">
+        <h1 className="text-2xl font-bold text-white">{t("worldFeed")}</h1>
+        <p className="text-sm text-slate-400">{t("worldFeedDesc")}</p>
       </div>
 
       <div className="mb-4 flex gap-2">
@@ -54,7 +64,7 @@ export default function FeedPage() {
           )}
         >
           <Globe className="h-4 w-4" />
-          Global
+          {t("global")}
         </button>
         <button
           onClick={() => setFilter("following")}
@@ -66,7 +76,7 @@ export default function FeedPage() {
           )}
         >
           <Users className="h-4 w-4" />
-          Following
+          {t("following")}
         </button>
       </div>
 
@@ -91,7 +101,11 @@ export default function FeedPage() {
       ) : (
         <div className="space-y-4">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard
+              key={post.id}
+              post={post}
+              onDelete={handlePostDeleted}
+            />
           ))}
         </div>
       )}

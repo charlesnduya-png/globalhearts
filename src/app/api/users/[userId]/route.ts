@@ -3,12 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { parseJsonArray } from "@/lib/utils";
 import { formatPost } from "@/lib/social";
+import { isUserOnline } from "@/lib/presence";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ userId: string }> }
 ) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -53,7 +54,11 @@ export async function GET(
       postCount: user._count.posts,
       isFollowing: user.followers.length > 0,
       isSelf: user.id === session.id,
+      isOnline: isUserOnline(user.lastActiveAt),
     },
-    posts: user.posts.map((p) => formatPost({ ...p, likes: p.likes }, session.id)),
+    posts: user.posts.map((p) => ({
+      ...formatPost({ ...p, likes: p.likes }, session.id),
+      isOwnPost: user.id === session.id,
+    })),
   });
 }

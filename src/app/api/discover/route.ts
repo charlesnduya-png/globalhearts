@@ -4,8 +4,10 @@ import { getSession } from "@/lib/auth";
 import { genderMatchesLookingFor } from "@/lib/matching";
 import { formatDistance, getDistanceKm } from "@/lib/utils";
 
-export async function GET() {
-  const session = await getSession();
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -15,24 +17,27 @@ export async function GET() {
   });
 
   if (!myProfile?.isComplete) {
-    return NextResponse.json({ error: "Complete your profile first" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Complete your profile first", needsOnboarding: true },
+      { status: 400 }
+    );
   }
 
-  const [likesSent, likesReceived] = await Promise.all([
+  const [likesSent, passesSent] = await Promise.all([
     prisma.like.findMany({
       where: { fromUserId: session.id },
       select: { toUserId: true },
     }),
-    prisma.like.findMany({
-      where: { toUserId: session.id },
-      select: { fromUserId: true },
+    prisma.pass.findMany({
+      where: { fromUserId: session.id },
+      select: { toUserId: true },
     }),
   ]);
 
   const excludedIds = new Set([
     session.id,
     ...likesSent.map((l) => l.toUserId),
-    ...likesReceived.map((l) => l.fromUserId),
+    ...passesSent.map((p) => p.toUserId),
   ]);
 
   const candidates = await prisma.profile.findMany({

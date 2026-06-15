@@ -7,9 +7,10 @@ import {
   normalizeConversationUsers,
   getOtherUserId as getConvOtherUserId,
 } from "@/lib/conversations";
+import { isUserOnline } from "@/lib/presence";
 
-export async function GET() {
-  const session = await getSession();
+export async function GET(request: Request) {
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -53,6 +54,7 @@ export async function GET() {
         photoUrl: otherUser.profile?.photoUrl || "",
         city: otherUser.profile?.city || "",
         country: otherUser.profile?.country || "",
+        isOnline: isUserOnline(otherUser.lastActiveAt),
       },
       lastMessage: lastMessage
         ? {
@@ -79,6 +81,7 @@ export async function GET() {
         photoUrl: otherUser.profile?.photoUrl || "",
         city: otherUser.profile?.city || "",
         country: otherUser.profile?.country || "",
+        isOnline: isUserOnline(otherUser.lastActiveAt),
       },
       lastMessage: lastMessage
         ? {
@@ -103,7 +106,7 @@ const postSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

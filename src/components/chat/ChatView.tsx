@@ -2,9 +2,12 @@
 
 import { useEffect, useState, useRef } from "react";
 import Image from "next/image";
-import { ArrowLeft, Send, Phone } from "lucide-react";
+import { ArrowLeft, Send, Phone, Video } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { startVoiceCall } from "@/components/voice/VoiceCallManager";
+import { authFetch } from "@/lib/api";
+import { startVoiceCall, startVideoCall } from "@/components/voice/VoiceCallManager";
+import { AvatarWithStatus } from "@/components/presence/AvatarWithStatus";
+import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
 
 type Message = {
   id: string;
@@ -25,6 +28,7 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
     id: string;
     name: string;
     photoUrl: string;
+    isOnline?: boolean;
   } | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -35,7 +39,7 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
     type === "dm" ? `/api/conversations/${chatId}` : `/api/messages/${chatId}`;
 
   async function loadMessages() {
-    const res = await fetch(apiBase);
+    const res = await authFetch(apiBase);
     const data = await res.json();
     if (res.ok) {
       setMessages(data.messages);
@@ -65,7 +69,7 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
     setInput("");
 
     try {
-      const res = await fetch(apiBase, {
+      const res = await authFetch(apiBase, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content }),
@@ -98,18 +102,25 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
         </button>
         {otherUser && (
           <>
-            <div className="relative h-10 w-10 overflow-hidden rounded-full">
-              <Image
-                src={otherUser.photoUrl}
-                alt={otherUser.name}
-                fill
-                className="object-cover"
-                sizes="40px"
-              />
-            </div>
+            <AvatarWithStatus online={otherUser.isOnline} className="h-10 w-10" indicatorSize="sm">
+              <div className="relative h-10 w-10 overflow-hidden rounded-full">
+                <Image
+                  src={otherUser.photoUrl}
+                  alt={otherUser.name}
+                  fill
+                  className="object-cover"
+                  sizes="40px"
+                />
+              </div>
+            </AvatarWithStatus>
             <div className="min-w-0 flex-1">
-              <h2 className="font-semibold text-white">{otherUser.name}</h2>
-              <p className="text-xs text-slate-500">Tap to voice call</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-semibold text-white">{otherUser.name}</h2>
+                <OnlineStatusBadge online={otherUser.isOnline} />
+              </div>
+              <p className="text-xs text-slate-500">
+                {otherUser.isOnline ? "Active now" : "Voice or video call"}
+              </p>
             </div>
             <button
               onClick={() =>
@@ -123,6 +134,19 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
               title="Voice call"
             >
               <Phone className="h-5 w-5" />
+            </button>
+            <button
+              onClick={() =>
+                startVideoCall(otherUser.id, {
+                  id: otherUser.id,
+                  name: otherUser.name,
+                  photoUrl: otherUser.photoUrl,
+                })
+              }
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-500/20 text-violet-400 transition hover:bg-violet-500/30"
+              title="Video call"
+            >
+              <Video className="h-5 w-5" />
             </button>
           </>
         )}

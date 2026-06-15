@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { createNotification } from "@/lib/notifications";
 
 const schema = z.object({
   userId: z.string(),
 });
 
 export async function POST(request: Request) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -35,6 +36,11 @@ export async function POST(request: Request) {
 
     await prisma.follow.create({
       data: { followerId: session.id, followingId: userId },
+    });
+    await createNotification({
+      userId,
+      actorId: session.id,
+      type: "follow",
     });
     const count = await prisma.follow.count({ where: { followingId: userId } });
     return NextResponse.json({ following: true, followerCount: count });

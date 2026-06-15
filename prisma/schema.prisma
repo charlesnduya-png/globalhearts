@@ -3,19 +3,23 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
   id               String         @id @default(cuid())
   email            String         @unique
   passwordHash     String
+  lastActiveAt     DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   profile          Profile?
   sentLikes        Like[]         @relation("SentLikes")
   receivedLikes    Like[]         @relation("ReceivedLikes")
+  sentPasses       Pass[]         @relation("SentPasses")
+  receivedPasses   Pass[]         @relation("ReceivedPasses")
   sentMessages     Message[]      @relation("SentMessages")
   matchesAsA       Match[]        @relation("UserA")
   matchesAsB       Match[]        @relation("UserB")
@@ -29,6 +33,84 @@ model User {
   directMessages   DirectMessage[]
   callsMade        VoiceCall[]    @relation("CallsMade")
   callsReceived    VoiceCall[]    @relation("CallsReceived")
+  stories          Story[]
+  highlights       Highlight[]
+  media            Media[]
+  notifications    Notification[] @relation("NotificationRecipient")
+  triggeredNotifs  Notification[] @relation("NotificationActor")
+  sentDateRequests     DateRequest[] @relation("SentDateRequests")
+  receivedDateRequests DateRequest[] @relation("ReceivedDateRequests")
+  hostedRooms          AudioRoom[]   @relation("HostedRooms")
+  roomParticipations   AudioRoomParticipant[]
+}
+
+model DateRequest {
+  id              String    @id @default(cuid())
+  fromUserId      String
+  toUserId        String
+  fromUser        User      @relation("SentDateRequests", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser          User      @relation("ReceivedDateRequests", fields: [toUserId], references: [id], onDelete: Cascade)
+  status          String    @default("pending")
+  message         String    @default("")
+  meetingPlace    String?
+  meetingCountry  String?
+  meetingTime     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([toUserId, status])
+  @@index([fromUserId, status])
+}
+
+model Media {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url       String
+  pathname  String?
+  mimeType  String
+  size      Int
+  kind      String   @default("general")
+  category  String   @default("image")
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([kind])
+}
+
+model Story {
+  id        String   @id @default(cuid())
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  imageUrl  String
+  caption   String   @default("")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Highlight {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  coverUrl  String
+  items     HighlightItem[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([userId])
+}
+
+model HighlightItem {
+  id          String    @id @default(cuid())
+  highlightId String
+  highlight   Highlight @relation(fields: [highlightId], references: [id], onDelete: Cascade)
+  imageUrl    String
+  caption     String    @default("")
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  @@index([highlightId])
 }
 
 model Profile {
@@ -59,6 +141,17 @@ model Like {
   toUserId   String
   fromUser   User     @relation("SentLikes", fields: [fromUserId], references: [id], onDelete: Cascade)
   toUser     User     @relation("ReceivedLikes", fields: [toUserId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([fromUserId, toUserId])
+}
+
+model Pass {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  fromUser   User     @relation("SentPasses", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("ReceivedPasses", fields: [toUserId], references: [id], onDelete: Cascade)
   createdAt  DateTime @default(now())
 
   @@unique([fromUserId, toUserId])
@@ -115,6 +208,7 @@ model VoiceCall {
   id         String    @id @default(cuid())
   callerId   String
   calleeId   String
+  callType   String    @default("voice")
   status     String    @default("ringing")
   offer      String?
   answer     String?
@@ -132,10 +226,28 @@ model Post {
   author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   content   String
   imageUrl  String?
+  mediaType String?
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
-  likes     PostLike[]
-  comments  Comment[]
+  likes         PostLike[]
+  comments      Comment[]
+  notifications Notification[]
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User     @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  type      String
+  postId    String?
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
 }
 
 model PostLike {
@@ -168,4 +280,54 @@ model Follow {
   createdAt   DateTime @default(now())
 
   @@unique([followerId, followingId])
+}
+
+model AudioRoom {
+  id           String                 @id @default(cuid())
+  hostId       String
+  host         User                   @relation("HostedRooms", fields: [hostId], references: [id], onDelete: Cascade)
+  title        String
+  topic        String                 @default("")
+  status       String                 @default("live")
+  isLocked     Boolean                @default(false)
+  createdAt    DateTime               @default(now())
+  endedAt      DateTime?
+  participants AudioRoomParticipant[]
+  signals      AudioRoomSignal[]
+
+  @@index([status, createdAt])
+}
+
+model AudioRoomParticipant {
+  id          String    @id @default(cuid())
+  roomId      String
+  room        AudioRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        String    @default("listener")
+  seatIndex   Int?
+  handRaised  Boolean   @default(false)
+  reaction    String?
+  reactionAt  DateTime?
+  mutedByHost Boolean   @default(false)
+  selfMuted   Boolean   @default(false)
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+
+  @@unique([roomId, userId])
+  @@unique([roomId, seatIndex])
+  @@index([roomId, leftAt])
+}
+
+model AudioRoomSignal {
+  id         String    @id @default(cuid())
+  roomId     String
+  room       AudioRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  fromUserId String
+  toUserId   String
+  type       String
+  payload    String
+  createdAt  DateTime  @default(now())
+
+  @@index([roomId, toUserId, createdAt])
 }

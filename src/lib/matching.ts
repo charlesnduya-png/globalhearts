@@ -33,7 +33,11 @@ export function genderMatchesLookingFor(
   lookingFor: string
 ): boolean {
   if (lookingFor === "Everyone") return true;
-  if (lookingFor === "Women" && profileGender === "Woman") return true;
-  if (lookingFor === "Men" && profileGender === "Man") return true;
+  if (lookingFor === "Women") {
+    return profileGender === "Woman" || profileGender === "Non-binary";
+  }
+  if (lookingFor === "Men") {
+    return profileGender === "Man" || profileGender === "Non-binary";
+  }
   return false;
 }

@@ -1,33 +1,46 @@
-# Global Hearts — Access Links
+# Global Hearts — Permanent URL
 
-## Public URL (share worldwide)
+## Live site (permanent)
 
-**https://tall-lions-call.loca.lt**
+**https://global-hearts-sage.vercel.app**
 
-Anyone with this link can open the site from anywhere. Keep your computer on and `npm run host` running.
+Share this link worldwide. It stays the same across updates.
 
-> **Note:** Localtunnel may ask visitors to enter your public IP the first time. Run `curl https://loca.lt/api/ip` to get it, or use the local/network links below.
-
-## Local access
-
-| Link | Who can use it |
-|------|----------------|
-| http://localhost:8080 | This computer only |
-| http://192.168.100.40:8080 | Phones & devices on your Wi‑Fi |
+Works in **190+ countries** with **10 languages** (English, Spanish, French, German, Portuguese, Japanese, Chinese, Arabic, Hindi, Swahili). Use the 🌐 language picker in the navbar.
 
 ## Demo login
 
 - **Email:** demo@globalhearts.com
 - **Password:** password123
 
-## Start the server
+## Local development
+
+| Link | Use |
+|------|-----|
+| http://localhost:8080 | This computer (`npm run host`) |
+| http://192.168.100.40:8080 | Devices on your Wi‑Fi |
+
+## Deploy updates
 
 ```bash
-npm run host
+npx vercel deploy --prod
 ```
 
-## Start public tunnel (new link each time)
+## Database (keep it permanent)
 
-```bash
-npx localtunnel --port 8080
-```
+Claim your cloud database so it is not auto-deleted:
+
+**https://create-db.prisma.io/claim?projectID=proj_cmqev8rdh00ya04f4oioc8a8p**
+
+Open that link and sign in with GitHub to make the database permanent (free tier).
+
+Production uses two connection URLs on Vercel (do not swap them):
+
+- `DATABASE_URL` → `pooled.db.prisma.io` (app traffic / login)
+- `DIRECT_URL` → `db.prisma.io` (migrations only)
+
+If login ever shows "Login failed" again, run: `node scripts/sync-vercel-db-env.mjs` then redeploy.
+
+## Vercel dashboard
+
+https://vercel.com/charlesnduya-pngs-projects/global-hearts

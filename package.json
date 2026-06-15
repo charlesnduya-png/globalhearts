@@ -14,10 +14,11 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "vercel-build": "prisma generate && prisma db push --skip-generate && tsx prisma/seed.ts && next build"
+    "vercel-build": "prisma generate && node scripts/ensure-direct-url.mjs && prisma db push --skip-generate --accept-data-loss && tsx prisma/seed.ts && node scripts/backup-users.mjs && next build"
   },
   "dependencies": {
     "@prisma/client": "^6.9.0",
+    "@vercel/blob": "^2.4.0",
     "bcryptjs": "^3.0.2",
     "clsx": "^2.1.1",
     "framer-motion": "^12.16.0",
@@ -27,6 +28,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwind-merge": "^3.3.0",
+    "world-countries": "^5.1.0",
     "zod": "^3.25.51"
   },
   "devDependencies": {

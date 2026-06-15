@@ -7,7 +7,7 @@ export function countryFlag(code: string): string {
     .replace(/./g, (char) => String.fromCodePoint(127397 + char.charCodeAt(0)));
 }
 
-export function timeAgo(date: Date | string): string {
+export function timeAgo(date: Date | string, locale = "en"): string {
   const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
   if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
@@ -16,7 +16,13 @@ export function timeAgo(date: Date | string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(date).toLocaleDateString();
+  try {
+    return new Date(date).toLocaleDateString(locale, {
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+  } catch {
+    return new Date(date).toLocaleDateString();
+  }
 }
 
 export async function getPostWithMeta(postId: string, currentUserId?: string) {
@@ -43,6 +49,7 @@ export function formatPost(
     id: string;
     content: string;
     imageUrl: string | null;
+    mediaType?: string | null;
     createdAt: Date;
     author: {
       id: string;
@@ -73,6 +80,7 @@ export function formatPost(
     id: post.id,
     content: post.content,
     imageUrl: post.imageUrl,
+    mediaType: post.mediaType || null,
     createdAt: post.createdAt,
     likeCount: post._count.likes,
     commentCount: post._count.comments,

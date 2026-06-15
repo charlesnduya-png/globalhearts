@@ -56,35 +56,5 @@ export const LANGUAGES = [
   "Swahili",
 ] as const;
 
-export const COUNTRIES = [
-  { name: "United States", code: "US", lat: 37.09, lng: -95.71 },
-  { name: "United Kingdom", code: "GB", lat: 55.37, lng: -3.43 },
-  { name: "Canada", code: "CA", lat: 56.13, lng: -106.34 },
-  { name: "Australia", code: "AU", lat: -25.27, lng: 133.77 },
-  { name: "Germany", code: "DE", lat: 51.16, lng: 10.45 },
-  { name: "France", code: "FR", lat: 46.22, lng: 2.21 },
-  { name: "Japan", code: "JP", lat: 36.2, lng: 138.25 },
-  { name: "Brazil", code: "BR", lat: -14.23, lng: -51.92 },
-  { name: "India", code: "IN", lat: 20.59, lng: 78.96 },
-  { name: "Mexico", code: "MX", lat: 23.63, lng: -102.55 },
-  { name: "Spain", code: "ES", lat: 40.46, lng: -3.74 },
-  { name: "Italy", code: "IT", lat: 41.87, lng: 12.56 },
-  { name: "South Korea", code: "KR", lat: 35.9, lng: 127.76 },
-  { name: "Netherlands", code: "NL", lat: 52.13, lng: 5.29 },
-  { name: "Sweden", code: "SE", lat: 60.12, lng: 18.64 },
-  { name: "Nigeria", code: "NG", lat: 9.08, lng: 8.67 },
-  { name: "South Africa", code: "ZA", lat: -30.55, lng: 22.93 },
-  { name: "Argentina", code: "AR", lat: -38.41, lng: -63.61 },
-  { name: "Philippines", code: "PH", lat: 12.87, lng: 121.77 },
-  { name: "Thailand", code: "TH", lat: 15.87, lng: 100.99 },
-  { name: "Turkey", code: "TR", lat: 38.96, lng: 35.24 },
-  { name: "Egypt", code: "EG", lat: 26.82, lng: 30.8 },
-  { name: "Kenya", code: "KE", lat: -0.02, lng: 37.9 },
-  { name: "Colombia", code: "CO", lat: 4.57, lng: -74.29 },
-  { name: "Poland", code: "PL", lat: 51.91, lng: 19.14 },
-  { name: "Indonesia", code: "ID", lat: -0.78, lng: 113.92 },
-  { name: "Vietnam", code: "VN", lat: 14.05, lng: 108.27 },
-  { name: "UAE", code: "AE", lat: 23.42, lng: 53.84 },
-  { name: "Singapore", code: "SG", lat: 1.35, lng: 103.81 },
-  { name: "New Zealand", code: "NZ", lat: -40.9, lng: 174.88 },
-] as const;
+export { COUNTRIES, COUNTRY_NAMES, findCountry } from "./countries";
+export type { Country } from "./countries";

@@ -1,13 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Heart, ChevronRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { GENDERS, LOOKING_FOR, INTERESTS, LANGUAGES, COUNTRIES } from "@/lib/constants";
+import { GENDERS, LOOKING_FOR, INTERESTS, LANGUAGES } from "@/lib/constants";
+import { findCountry } from "@/lib/countries";
+import { CountrySelect } from "@/components/ui/CountrySelect";
+import { authFetch, setAuthToken } from "@/lib/api";
+import { parseJsonArray } from "@/lib/utils";
 import { cn } from "@/lib/utils";
+import { ImageUpload } from "@/components/upload/ImageUpload";
 
 const PHOTO_OPTIONS = [
   "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=500&fit=crop",
@@ -19,11 +23,9 @@ const PHOTO_OPTIONS = [
 ];
 
 export default function OnboardingPage() {
-  const router = useRouter();
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
   const [form, setForm] = useState({
     name: "",
     age: "25",
@@ -31,11 +33,37 @@ export default function OnboardingPage() {
     lookingFor: LOOKING_FOR[2] as string,
     bio: "",
     city: "",
-    country: COUNTRIES[0].name as string,
+    country: "",
     photoUrl: PHOTO_OPTIONS[0],
     interests: [] as string[],
     languages: ["English"] as string[],
   });
+
+  useEffect(() => {
+    authFetch("/api/profile")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.profile) return;
+        const p = data.profile;
+        setForm({
+          name: p.name || "",
+          age: String(p.age || 25),
+          gender: p.gender || GENDERS[0],
+          lookingFor: p.lookingFor || LOOKING_FOR[2],
+          bio: p.bio || "",
+          city: p.city || "",
+          country: p.country || "",
+          photoUrl: p.photoUrl || PHOTO_OPTIONS[0],
+          interests: parseJsonArray(p.interests),
+          languages: parseJsonArray(p.languages).length
+            ? parseJsonArray(p.languages)
+            : ["English"],
+        });
+      })
+      .catch(() => {
+        // new user — keep defaults
+      });
+  }, []);
 
   function toggleItem(field: "interests" | "languages", item: string) {
     setForm((prev) => {
@@ -54,7 +82,7 @@ export default function OnboardingPage() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/profile", {
+      const res = await authFetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -69,8 +97,9 @@ export default function OnboardingPage() {
         return;
       }
 
-      router.push("/app/feed");
-      router.refresh();
+      if (data.token) setAuthToken(data.token);
+
+      window.location.href = "/app/feed";
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -128,11 +157,9 @@ export default function OnboardingPage() {
             placeholder="e.g. Tokyo, Paris, New York"
             required
           />
-          <Select
-            label="Country"
+          <CountrySelect
             value={form.country}
-            onChange={(e) => setForm({ ...form, country: e.target.value })}
-            options={COUNTRIES.map((c) => c.name)}
+            onChange={(country) => setForm({ ...form, country })}
           />
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-300">
@@ -151,29 +178,45 @@ export default function OnboardingPage() {
           </div>
         </div>
       ),
-      valid: form.city.length > 0,
+      valid: form.city.length > 0 && !!findCountry(form.country),
     },
     {
       title: "Your photo",
-      subtitle: "Choose a profile picture",
+      subtitle: "Upload your own photo or pick one below",
       content: (
-        <div className="grid grid-cols-3 gap-3">
-          {PHOTO_OPTIONS.map((url) => (
-            <button
-              key={url}
-              type="button"
-              onClick={() => setForm({ ...form, photoUrl: url })}
-              className={cn(
-                "relative aspect-[3/4] overflow-hidden rounded-xl border-2 transition",
-                form.photoUrl === url
-                  ? "border-rose-500 ring-2 ring-rose-500/30"
-                  : "border-transparent hover:border-white/20"
-              )}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="Profile option" className="h-full w-full object-cover" />
-            </button>
-          ))}
+        <div className="space-y-4">
+          <ImageUpload
+            value={
+              !PHOTO_OPTIONS.includes(form.photoUrl as (typeof PHOTO_OPTIONS)[number])
+                ? form.photoUrl
+                : null
+            }
+            onChange={(result) =>
+              result && setForm({ ...form, photoUrl: result.url })
+            }
+            kind="profile"
+            label="Upload photo"
+            variant="compact"
+          />
+          <p className="text-center text-xs text-slate-500">Or choose a sample photo</p>
+          <div className="grid grid-cols-3 gap-3">
+            {PHOTO_OPTIONS.map((url) => (
+              <button
+                key={url}
+                type="button"
+                onClick={() => setForm({ ...form, photoUrl: url })}
+                className={cn(
+                  "relative aspect-[3/4] overflow-hidden rounded-xl border-2 transition",
+                  form.photoUrl === url
+                    ? "border-rose-500 ring-2 ring-rose-500/30"
+                    : "border-transparent hover:border-white/20"
+                )}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={url} alt="Profile option" className="h-full w-full object-cover" />
+              </button>
+            ))}
+          </div>
         </div>
       ),
       valid: !!form.photoUrl,

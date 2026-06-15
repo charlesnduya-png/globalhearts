@@ -298,8 +298,17 @@ const DEMO_POSTS = [
 ];
 
 async function main() {
+  const existingUsers = await prisma.user.count();
+  if (existingUsers > 0) {
+    console.log(`Database already has ${existingUsers} users — skipping seed to preserve accounts.`);
+    return;
+  }
+
   console.log("Seeding database...");
 
+  await prisma.media.deleteMany();
+  await prisma.pass.deleteMany();
+  await prisma.story.deleteMany();
   await prisma.directMessage.deleteMany();
   await prisma.conversation.deleteMany();
   await prisma.voiceCall.deleteMany();

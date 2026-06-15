@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, getSessionToken } from "@/lib/auth";
 
-export async function GET() {
-  const session = await getSession();
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ user: null });
   }
-  return NextResponse.json({ user: session });
+
+  const token = await getSessionToken(request);
+  return NextResponse.json({ user: session, token });
 }

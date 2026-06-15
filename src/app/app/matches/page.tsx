@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Heart, MessageCircle } from "lucide-react";
+import { authFetch } from "@/lib/api";
 
 type Match = {
   id: string;
@@ -27,7 +28,7 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/matches")
+    authFetch("/api/matches")
       .then((r) => r.json())
       .then((data) => setMatches(data.matches || []))
       .finally(() => setLoading(false));

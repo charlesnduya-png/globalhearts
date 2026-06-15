@@ -5,9 +5,23 @@ import { useParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapPin, Languages, ArrowLeft, Users, MessageCircle, Phone } from "lucide-react";
-import { startVoiceCall } from "@/components/voice/VoiceCallManager";
+import {
+  MapPin,
+  Languages,
+  ArrowLeft,
+  MessageCircle,
+  Phone,
+  Video,
+  Heart,
+} from "lucide-react";
+import { RequestDateModal } from "@/components/dates/RequestDateModal";
+import { startVoiceCall, startVideoCall } from "@/components/voice/VoiceCallManager";
 import { PostCard, type PostData } from "@/components/feed/PostCard";
+import { ProfileHighlights } from "@/components/highlights/ProfileHighlights";
+import { ProfileFollowStats } from "@/components/profile/ProfileFollowStats";
+import { AvatarWithStatus } from "@/components/presence/AvatarWithStatus";
+import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
+import { authFetch } from "@/lib/api";
 import { countryFlag } from "@/lib/social";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +41,7 @@ type UserProfile = {
   postCount: number;
   isFollowing: boolean;
   isSelf: boolean;
+  isOnline?: boolean;
 };
 
 export default function UserProfilePage() {
@@ -37,24 +52,38 @@ export default function UserProfilePage() {
   const [posts, setPosts] = useState<PostData[]>([]);
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
+  const [showDateRequest, setShowDateRequest] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/users/${userId}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.user) {
-          setUser(data.user);
-          setPosts(data.posts || []);
-        }
-      })
-      .finally(() => setLoading(false));
+    function loadUser() {
+      authFetch(`/api/users/${userId}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.user) {
+            setUser(data.user);
+            setPosts(data.posts || []);
+          }
+        })
+        .finally(() => setLoading(false));
+    }
+
+    loadUser();
+    const interval = setInterval(loadUser, 30_000);
+    return () => clearInterval(interval);
   }, [userId]);
+
+  function handlePostDeleted(postId: string) {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    setUser((prev) =>
+      prev ? { ...prev, postCount: Math.max(0, prev.postCount - 1) } : prev
+    );
+  }
 
   async function toggleFollow() {
     if (!user) return;
     setFollowLoading(true);
     try {
-      const res = await fetch("/api/follow", {
+      const res = await authFetch("/api/follow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: user.id }),
@@ -74,7 +103,7 @@ export default function UserProfilePage() {
 
   async function startMessage() {
     if (!user) return;
-    const res = await fetch("/api/conversations", {
+    const res = await authFetch("/api/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId: user.id }),
@@ -128,15 +157,17 @@ export default function UserProfilePage() {
 
         <div className="relative -mt-16 px-6 pb-6">
           <div className="mb-4 flex items-end justify-between">
-            <div className="relative h-24 w-24 overflow-hidden rounded-full ring-4 ring-slate-950">
-              <Image
-                src={user.photoUrl}
-                alt={user.name}
-                fill
-                className="object-cover"
-                sizes="96px"
-              />
-            </div>
+            <AvatarWithStatus online={user.isOnline} className="h-24 w-24">
+              <div className="relative h-24 w-24 overflow-hidden rounded-full ring-4 ring-slate-950">
+                <Image
+                  src={user.photoUrl}
+                  alt={user.name}
+                  fill
+                  className="object-cover"
+                  sizes="96px"
+                />
+              </div>
+            </AvatarWithStatus>
             {!user.isSelf && (
               <div className="flex gap-2">
                 <button
@@ -160,30 +191,25 @@ export default function UserProfilePage() {
             )}
           </div>
 
-          <h1 className="text-2xl font-bold text-white">
-            {user.name}, {user.age}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-white">
+              {user.name}, {user.age}
+            </h1>
+            {!user.isSelf && <OnlineStatusBadge online={user.isOnline} />}
+          </div>
           <p className="mt-1 flex items-center gap-1 text-sm text-slate-400">
             {countryFlag(user.countryCode)}
             <MapPin className="h-3.5 w-3.5" />
             {user.city}, {user.country}
           </p>
 
-          <div className="mt-4 flex gap-6 text-sm">
-            <span>
-              <strong className="text-white">{user.postCount}</strong>{" "}
-              <span className="text-slate-500">posts</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <Users className="h-3.5 w-3.5 text-slate-500" />
-              <strong className="text-white">{user.followerCount}</strong>{" "}
-              <span className="text-slate-500">followers</span>
-            </span>
-            <span>
-              <strong className="text-white">{user.followingCount}</strong>{" "}
-              <span className="text-slate-500">following</span>
-            </span>
-          </div>
+          <ProfileFollowStats
+            userId={user.id}
+            userName={user.name}
+            postCount={user.postCount}
+            followerCount={user.followerCount}
+            followingCount={user.followingCount}
+          />
 
           {user.bio && (
             <p className="mt-4 text-sm text-slate-300">{user.bio}</p>
@@ -209,29 +235,66 @@ export default function UserProfilePage() {
             </div>
           )}
 
+          <div className="mt-6">
+            <ProfileHighlights userId={user.id} isSelf={user.isSelf} />
+          </div>
+
           {!user.isSelf && (
-            <div className="mt-6 flex gap-3">
+            <div className="mt-6 space-y-3">
               <button
-                onClick={startMessage}
-                className="btn-primary flex flex-1 items-center justify-center gap-2 text-sm"
+                onClick={() => setShowDateRequest(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:from-rose-400 hover:to-violet-500"
               >
-                <MessageCircle className="h-4 w-4" />
-                Message
+                <Heart className="h-4 w-4 fill-white" />
+                Request a Date
               </button>
-              <button
-                onClick={() =>
-                  startVoiceCall(user.id, {
-                    id: user.id,
-                    name: user.name,
-                    photoUrl: user.photoUrl,
-                  })
-                }
-                className="btn-secondary flex flex-1 items-center justify-center gap-2 text-sm"
-              >
-                <Phone className="h-4 w-4" />
-                Voice Call
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={startMessage}
+                  className="btn-primary flex flex-1 items-center justify-center gap-2 text-sm"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Message
+                </button>
+                <button
+                  onClick={() =>
+                    startVoiceCall(user.id, {
+                      id: user.id,
+                      name: user.name,
+                      photoUrl: user.photoUrl,
+                    })
+                  }
+                  className="btn-secondary flex flex-1 items-center justify-center gap-2 text-sm"
+                  title="Voice call"
+                >
+                  <Phone className="h-4 w-4" />
+                  Voice
+                </button>
+                <button
+                  onClick={() =>
+                    startVideoCall(user.id, {
+                      id: user.id,
+                      name: user.name,
+                      photoUrl: user.photoUrl,
+                    })
+                  }
+                  className="btn-secondary flex flex-1 items-center justify-center gap-2 text-sm"
+                  title="Video call"
+                >
+                  <Video className="h-4 w-4" />
+                  Video
+                </button>
+              </div>
             </div>
+          )}
+
+          {showDateRequest && (
+            <RequestDateModal
+              toUserId={user.id}
+              toUserName={user.name}
+              onClose={() => setShowDateRequest(false)}
+              onSent={() => setShowDateRequest(false)}
+            />
           )}
         </div>
       </div>
@@ -244,7 +307,11 @@ export default function UserProfilePage() {
       ) : (
         <div className="space-y-4">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard
+              key={post.id}
+              post={post}
+              onDelete={user?.isSelf ? handlePostDeleted : undefined}
+            />
           ))}
         </div>
       )}

@@ -4,13 +4,18 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { formatPost } from "@/lib/social";
 
-const schema = z.object({
-  content: z.string().min(1).max(2000),
-  imageUrl: z.string().url().optional().nullable(),
-});
+const schema = z
+  .object({
+    content: z.string().max(5000).optional(),
+    imageUrl: z.string().min(1).optional().nullable(),
+    mediaType: z.enum(["image", "video"]).optional().nullable(),
+  })
+  .refine((d) => (d.content && d.content.trim()) || d.imageUrl, {
+    message: "Add some text, a photo, or a video",
+  });
 
 export async function POST(request: Request) {
-  const session = await getSession();
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -22,8 +27,9 @@ export async function POST(request: Request) {
     const post = await prisma.post.create({
       data: {
         authorId: session.id,
-        content: data.content,
+        content: data.content?.trim() || (data.mediaType === "video" ? "🎬" : "📷"),
         imageUrl: data.imageUrl || null,
+        mediaType: data.mediaType || (data.imageUrl ? "image" : null),
       },
       include: {
         author: { include: { profile: true } },
