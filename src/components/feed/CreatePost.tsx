@@ -4,8 +4,10 @@ import { useState, useRef } from "react";
 import { Globe } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ImageUpload } from "@/components/upload/ImageUpload";
+import { MusicPicker } from "@/components/music/MusicPicker";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { authFetch } from "@/lib/api";
+import type { SelectedMusic } from "@/lib/music-tracks";
 import type { PostData } from "./PostCard";
 
 type CreatePostProps = {
@@ -17,6 +19,7 @@ export function CreatePost({ userPhoto, onCreated }: CreatePostProps) {
   const [content, setContent] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<"image" | "video" | null>(null);
+  const [music, setMusic] = useState<SelectedMusic | null>(null);
   const [loading, setLoading] = useState(false);
   const uploadKey = useRef(0);
 
@@ -25,6 +28,7 @@ export function CreatePost({ userPhoto, onCreated }: CreatePostProps) {
   ) {
     setImageUrl(result?.url ?? null);
     setMediaType(result?.category ?? null);
+    if (!result) setMusic(null);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -40,6 +44,9 @@ export function CreatePost({ userPhoto, onCreated }: CreatePostProps) {
           content: content.trim(),
           imageUrl,
           mediaType,
+          musicUrl: imageUrl && music ? music.url : null,
+          musicTitle: imageUrl && music ? music.title : null,
+          musicArtist: imageUrl && music ? music.artist : null,
         }),
       });
       const data = await res.json();
@@ -48,6 +55,7 @@ export function CreatePost({ userPhoto, onCreated }: CreatePostProps) {
         setContent("");
         setImageUrl(null);
         setMediaType(null);
+        setMusic(null);
         uploadKey.current += 1;
       }
     } finally {
@@ -79,16 +87,25 @@ export function CreatePost({ userPhoto, onCreated }: CreatePostProps) {
       </div>
 
       {imageUrl && (
-        <ImageUpload
-          key={`preview-${uploadKey.current}`}
-          value={imageUrl}
-          mediaType={mediaType}
-          onChange={handleMediaChange}
-          kind="post"
-          variant="compact"
-          compactPart="preview"
-          className="mt-2"
-        />
+        <>
+          <ImageUpload
+            key={`preview-${uploadKey.current}`}
+            value={imageUrl}
+            mediaType={mediaType}
+            onChange={handleMediaChange}
+            kind="post"
+            variant="compact"
+            compactPart="preview"
+            className="mt-2"
+          />
+          <div className="mt-2">
+            <MusicPicker
+              value={music}
+              onChange={setMusic}
+              label="Add music to photo"
+            />
+          </div>
+        </>
       )}
 
       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2">

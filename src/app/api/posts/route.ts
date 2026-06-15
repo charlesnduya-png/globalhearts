@@ -9,6 +9,9 @@ const schema = z
     content: z.string().max(5000).optional(),
     imageUrl: z.string().min(1).optional().nullable(),
     mediaType: z.enum(["image", "video"]).optional().nullable(),
+    musicUrl: z.string().min(1).optional().nullable(),
+    musicTitle: z.string().max(80).optional().nullable(),
+    musicArtist: z.string().max(80).optional().nullable(),
   })
   .refine((d) => (d.content && d.content.trim()) || d.imageUrl, {
     message: "Add some text, a photo, or a video",
@@ -30,6 +33,9 @@ export async function POST(request: Request) {
         content: data.content?.trim() || (data.mediaType === "video" ? "🎬" : "📷"),
         imageUrl: data.imageUrl || null,
         mediaType: data.mediaType || (data.imageUrl ? "image" : null),
+        musicUrl: data.musicUrl || null,
+        musicTitle: data.musicTitle || null,
+        musicArtist: data.musicArtist || null,
       },
       include: {
         author: { include: { profile: true } },

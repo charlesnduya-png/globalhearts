@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { ImageUpload } from "@/components/upload/ImageUpload";
+import { MusicPicker } from "@/components/music/MusicPicker";
 import { Button } from "@/components/ui/Button";
 import { authFetch } from "@/lib/api";
+import type { SelectedMusic } from "@/lib/music-tracks";
 
 export function CreateStoryModal({
   onClose,
@@ -15,6 +17,7 @@ export function CreateStoryModal({
 }) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
+  const [music, setMusic] = useState<SelectedMusic | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -29,7 +32,13 @@ export function CreateStoryModal({
       const res = await authFetch("/api/stories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageUrl, caption: caption.trim() }),
+        body: JSON.stringify({
+          imageUrl,
+          caption: caption.trim(),
+          musicUrl: music?.url ?? null,
+          musicTitle: music?.title ?? null,
+          musicArtist: music?.artist ?? null,
+        }),
       });
       const data = await res.json();
 
@@ -69,6 +78,8 @@ export function CreateStoryModal({
             kind="story"
             aspect="auto"
           />
+
+          <MusicPicker value={music} onChange={setMusic} label="Add music to story" />
 
           <input
             className="input-field text-sm"

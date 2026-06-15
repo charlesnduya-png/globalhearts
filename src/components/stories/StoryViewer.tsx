@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { SmartMedia } from "@/components/ui/SmartMedia";
+import { StoryMusicPlayer } from "@/components/music/StoryMusicPlayer";
 import type { StoryUser } from "./StoriesBar";
 
 const STORY_DURATION_MS = 5000;
@@ -115,6 +116,11 @@ export function StoryViewer({
             <p className="text-sm text-white drop-shadow-lg">{story.caption}</p>
           </div>
         )}
+        <StoryMusicPlayer
+          musicUrl={story.musicUrl}
+          musicTitle={story.musicTitle}
+          musicArtist={story.musicArtist}
+        />
       </div>
 
       <button

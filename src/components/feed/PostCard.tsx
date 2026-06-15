@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { AdaptiveMediaFrame } from "@/components/ui/AdaptiveMediaFrame";
+import { PostMusicBar } from "@/components/music/PostMusicBar";
 import {
   Heart,
   MessageCircle,
@@ -22,6 +23,9 @@ export type PostData = {
   content: string;
   imageUrl: string | null;
   mediaType?: "image" | "video" | null;
+  musicUrl?: string | null;
+  musicTitle?: string | null;
+  musicArtist?: string | null;
   createdAt: string;
   likeCount: number;
   commentCount: number;
@@ -231,6 +235,14 @@ export function PostCard({
           alt="Post media"
           mediaType={post.mediaType}
           sizes="(max-width: 640px) 100vw, 600px"
+        />
+      )}
+
+      {post.imageUrl && post.musicUrl && (
+        <PostMusicBar
+          musicUrl={post.musicUrl}
+          musicTitle={post.musicTitle}
+          musicArtist={post.musicArtist}
         />
       )}
 

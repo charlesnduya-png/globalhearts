@@ -16,13 +16,30 @@ export const ALLOWED_IMAGE_TYPES = [
 
 export const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 
-export const ALLOWED_TYPES = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES];
+export const ALLOWED_AUDIO_TYPES = [
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+];
 
-export type UploadKind = "post" | "story" | "profile" | "general";
+export const MAX_AUDIO_SIZE = 8 * 1024 * 1024; // 8 MB
+
+export const ALLOWED_TYPES = [
+  ...ALLOWED_IMAGE_TYPES,
+  ...ALLOWED_VIDEO_TYPES,
+  ...ALLOWED_AUDIO_TYPES,
+];
+
+export type UploadKind = "post" | "story" | "profile" | "general" | "music";
 
 export function validateMediaFile(file: File) {
   if (!ALLOWED_TYPES.includes(file.type)) {
-    return "Supported: JPEG, PNG, WebP, GIF, HEIC, MP4, WebM";
+    return "Supported: JPEG, PNG, WebP, GIF, HEIC, MP4, WebM, MP3, WAV";
   }
   if (file.size > MAX_UPLOAD_SIZE) {
     return "File must be under 10 MB";
@@ -30,8 +47,20 @@ export function validateMediaFile(file: File) {
   return null;
 }
 
-export function getMediaCategory(mimeType: string): "image" | "video" {
-  return mimeType.startsWith("video/") ? "video" : "image";
+export function validateAudioFile(file: File) {
+  if (!ALLOWED_AUDIO_TYPES.includes(file.type)) {
+    return "Supported audio: MP3, WAV, WebM, OGG, M4A";
+  }
+  if (file.size > MAX_AUDIO_SIZE) {
+    return "Audio must be under 8 MB";
+  }
+  return null;
+}
+
+export function getMediaCategory(mimeType: string): "image" | "video" | "audio" {
+  if (mimeType.startsWith("video/")) return "video";
+  if (mimeType.startsWith("audio/")) return "audio";
+  return "image";
 }
 
 function getBlobToken(): string | undefined {

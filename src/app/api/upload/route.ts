@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import {
   getMediaCategory,
   saveToCloudStorage,
+  validateAudioFile,
   validateMediaFile,
   type UploadKind,
 } from "@/lib/upload";
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    const error = validateMediaFile(file);
+    const error =
+      kind === "music" ? validateAudioFile(file) : validateMediaFile(file);
     if (error) {
       return NextResponse.json({ error }, { status: 400 });
     }

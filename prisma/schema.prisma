@@ -79,13 +79,16 @@ model Media {
 }
 
 model Story {
-  id        String   @id @default(cuid())
-  authorId  String
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  imageUrl  String
-  caption   String   @default("")
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  imageUrl    String
+  caption     String   @default("")
+  musicUrl    String?
+  musicTitle  String?
+  musicArtist String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
 }
 
 model Highlight {
@@ -221,13 +224,16 @@ model VoiceCall {
 }
 
 model Post {
-  id        String     @id @default(cuid())
-  authorId  String
-  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  content   String
-  imageUrl  String?
-  mediaType String?
-  createdAt DateTime   @default(now())
+  id          String     @id @default(cuid())
+  authorId    String
+  author      User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content     String
+  imageUrl    String?
+  mediaType   String?
+  musicUrl    String?
+  musicTitle  String?
+  musicArtist String?
+  createdAt   DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   likes         PostLike[]
   comments      Comment[]

@@ -21,6 +21,9 @@ export type StoryUser = {
     id: string;
     imageUrl: string;
     caption: string;
+    musicUrl?: string | null;
+    musicTitle?: string | null;
+    musicArtist?: string | null;
     createdAt: string;
     expiresAt: string;
   }[];

@@ -50,6 +50,9 @@ export function formatPost(
     content: string;
     imageUrl: string | null;
     mediaType?: string | null;
+    musicUrl?: string | null;
+    musicTitle?: string | null;
+    musicArtist?: string | null;
     createdAt: Date;
     author: {
       id: string;
@@ -81,6 +84,9 @@ export function formatPost(
     content: post.content,
     imageUrl: post.imageUrl,
     mediaType: post.mediaType || null,
+    musicUrl: post.musicUrl || null,
+    musicTitle: post.musicTitle || null,
+    musicArtist: post.musicArtist || null,
     createdAt: post.createdAt,
     likeCount: post._count.likes,
     commentCount: post._count.comments,

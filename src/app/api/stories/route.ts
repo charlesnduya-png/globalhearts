@@ -32,6 +32,9 @@ export async function GET(request: Request) {
         id: string;
         imageUrl: string;
         caption: string;
+        musicUrl: string | null;
+        musicTitle: string | null;
+        musicArtist: string | null;
         createdAt: Date;
         expiresAt: Date;
       }[];
@@ -57,6 +60,9 @@ export async function GET(request: Request) {
       id: story.id,
       imageUrl: story.imageUrl,
       caption: story.caption,
+      musicUrl: story.musicUrl,
+      musicTitle: story.musicTitle,
+      musicArtist: story.musicArtist,
       createdAt: story.createdAt,
       expiresAt: story.expiresAt,
     });
@@ -72,8 +78,11 @@ export async function GET(request: Request) {
 }
 
 const postSchema = z.object({
-  imageUrl: z.string().min(1), // URL, /uploads path, or data URL
+  imageUrl: z.string().min(1),
   caption: z.string().max(200).optional(),
+  musicUrl: z.string().min(1).optional().nullable(),
+  musicTitle: z.string().max(80).optional().nullable(),
+  musicArtist: z.string().max(80).optional().nullable(),
 });
 
 export async function POST(request: Request) {
@@ -84,7 +93,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { imageUrl, caption } = postSchema.parse(body);
+    const { imageUrl, caption, musicUrl, musicTitle, musicArtist } = postSchema.parse(body);
 
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + STORY_HOURS);
@@ -94,6 +103,9 @@ export async function POST(request: Request) {
         authorId: session.id,
         imageUrl,
         caption: caption || "",
+        musicUrl: musicUrl || null,
+        musicTitle: musicTitle || null,
+        musicArtist: musicArtist || null,
         expiresAt,
       },
       include: { author: { include: { profile: true } } },
@@ -104,6 +116,9 @@ export async function POST(request: Request) {
         id: story.id,
         imageUrl: story.imageUrl,
         caption: story.caption,
+        musicUrl: story.musicUrl,
+        musicTitle: story.musicTitle,
+        musicArtist: story.musicArtist,
         createdAt: story.createdAt,
         expiresAt: story.expiresAt,
         author: {
