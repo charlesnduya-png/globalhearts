@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { authFetch } from "@/lib/api";
+import { authFetch, syncAuthToken } from "@/lib/api";
 import { AudioRoomView } from "@/components/rooms/AudioRoomView";
 
 export default function RoomPage() {
@@ -11,7 +11,8 @@ export default function RoomPage() {
   const [myUserId, setMyUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    authFetch("/api/auth/me")
+    syncAuthToken()
+      .then(() => authFetch("/api/auth/me"))
       .then((r) => r.json())
       .then((data) => {
         if (data.user?.id) setMyUserId(data.user.id);

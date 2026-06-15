@@ -108,21 +108,37 @@ function tokenFromCookieHeader(value: string | null): string | undefined {
   return undefined;
 }
 
-async function resolveToken(request?: Request): Promise<string | undefined> {
-  if (request) {
-    const bearer = tokenFromAuthHeader(request.headers.get("authorization"));
-    if (bearer) return bearer;
+async function pickValidToken(
+  ...tokens: (string | undefined)[]
+): Promise<string | undefined> {
+  for (const token of tokens) {
+    if (!token) continue;
+    try {
+      await jwtVerify(token, secret);
+      return token;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
 
-    const fromCookie = tokenFromCookieHeader(request.headers.get("cookie"));
-    if (fromCookie) return fromCookie;
+async function resolveToken(request?: Request): Promise<string | undefined> {
+  let cookieToken: string | undefined;
+  let bearerToken: string | undefined;
+
+  if (request) {
+    cookieToken = tokenFromCookieHeader(request.headers.get("cookie"));
+    bearerToken = tokenFromAuthHeader(request.headers.get("authorization"));
+  } else {
+    const cookieStore = await cookies();
+    cookieToken = cookieStore.get(COOKIE_NAME)?.value;
+    const headerStore = await headers();
+    bearerToken = tokenFromAuthHeader(headerStore.get("authorization"));
   }
 
-  const headerStore = await headers();
-  const bearer = tokenFromAuthHeader(headerStore.get("authorization"));
-  if (bearer) return bearer;
-
-  const cookieStore = await cookies();
-  return cookieStore.get(COOKIE_NAME)?.value;
+  // Prefer the httpOnly session cookie over a possibly stale client bearer token.
+  return pickValidToken(cookieToken, bearerToken);
 }
 
 export async function getSessionToken(

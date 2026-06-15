@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPeerConnection, getLocalAudioStream } from "@/lib/webrtc";
-import { authFetch } from "@/lib/api";
+import { authFetch, syncAuthToken } from "@/lib/api";
 import { ROOM_SIGNAL_MS, ROOM_STATE_MS } from "@/lib/live-refresh";
 import { isOnStage, type RoomParticipantView } from "@/lib/rooms";
 
@@ -361,6 +361,8 @@ export function useAudioRoom(roomId: string, myUserId: string) {
 
   useEffect(() => {
     let active = true;
+    let signalInterval: ReturnType<typeof setInterval> | null = null;
+    let roomInterval: ReturnType<typeof setInterval> | null = null;
     signalSinceRef.current = new Date(Date.now() - 5000).toISOString();
 
     async function tryJoin(attempt = 0): Promise<boolean> {
@@ -393,12 +395,20 @@ export function useAudioRoom(roomId: string, myUserId: string) {
         return tryJoin(attempt + 1);
       }
 
+      if (joinRes.status === 401 && attempt < 4) {
+        await syncAuthToken();
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        return tryJoin(attempt + 1);
+      }
+
       setError(joinData.error || "Could not join room");
       return false;
     }
 
     async function boot() {
       try {
+        await syncAuthToken();
+
         const bootstrapKey = `room-bootstrap-${roomId}`;
         const cached =
           typeof window !== "undefined" ? sessionStorage.getItem(bootstrapKey) : null;
@@ -408,8 +418,20 @@ export function useAudioRoom(roomId: string, myUserId: string) {
           setRoom(parsed);
         }
 
-        await tryJoin();
+        const joined = await tryJoin();
+        if (!active || !joined) return;
+
         await pollSignals();
+
+        signalInterval = setInterval(() => {
+          void pollSignals();
+        }, ROOM_SIGNAL_MS);
+
+        roomInterval = setInterval(() => {
+          refreshRoom().then((r) => {
+            if (r?.status === "ended" || r?.ended) cleanupAll();
+          });
+        }, ROOM_STATE_MS);
       } catch (e) {
         if (active) setError("Could not join the room. Please try again.");
         console.error(e);
@@ -418,19 +440,9 @@ export function useAudioRoom(roomId: string, myUserId: string) {
 
     boot();
 
-    const signalInterval = setInterval(() => {
-      void pollSignals();
-    }, ROOM_SIGNAL_MS);
-
-    const roomInterval = setInterval(() => {
-      refreshRoom().then((r) => {
-        if (r?.status === "ended" || r?.ended) cleanupAll();
-      });
-    }, ROOM_STATE_MS);
-
     function onVisible() {
       if (document.visibilityState === "visible") {
-        void refreshRoom();
+        void syncAuthToken().then(() => refreshRoom());
         burstSignals();
       }
     }
@@ -440,8 +452,8 @@ export function useAudioRoom(roomId: string, myUserId: string) {
 
     return () => {
       active = false;
-      clearInterval(roomInterval);
-      clearInterval(signalInterval);
+      if (roomInterval) clearInterval(roomInterval);
+      if (signalInterval) clearInterval(signalInterval);
       window.removeEventListener("focus", burstSignals);
       document.removeEventListener("visibilitychange", onVisible);
       cleanupAll();
