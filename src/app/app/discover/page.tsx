@@ -8,6 +8,7 @@ import { ProfileCard, type ProfileData } from "@/components/profile/ProfileCard"
 import { DateRequestsPanel } from "@/components/dates/DateRequestsPanel";
 import { Button } from "@/components/ui/Button";
 import { authFetch } from "@/lib/api";
+import { useLivePoll } from "@/hooks/useLivePoll";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -80,6 +81,17 @@ function DiscoverPageContent() {
       })
       .catch(() => {});
   }, []);
+
+  const refreshDateRequests = useCallback(() => {
+    authFetch("/api/date-requests")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.pendingCount !== undefined) setPendingCount(data.pendingCount);
+      })
+      .catch(() => {});
+  }, []);
+
+  useLivePoll(refreshDateRequests, 8_000);
 
   useEffect(() => {
     if (searchParams.get("tab") === "requests") setTab("requests");

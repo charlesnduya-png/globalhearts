@@ -8,6 +8,8 @@ import { CreatePost } from "@/components/feed/CreatePost";
 import { StoriesBar } from "@/components/stories/StoriesBar";
 import { PostCard, type PostData } from "@/components/feed/PostCard";
 import { authFetch } from "@/lib/api";
+import { FEED_POLL_MS } from "@/lib/live-refresh";
+import { useLivePoll } from "@/hooks/useLivePoll";
 import { cn } from "@/lib/utils";
 
 export default function FeedPage() {
@@ -17,14 +19,14 @@ export default function FeedPage() {
   const [loading, setLoading] = useState(true);
   const [userPhoto, setUserPhoto] = useState<string>();
 
-  const loadFeed = useCallback(async () => {
-    setLoading(true);
+  const loadFeed = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await authFetch(`/api/feed?filter=${filter}`);
       const data = await res.json();
       if (res.ok) setPosts(data.posts);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filter]);
 
@@ -34,6 +36,8 @@ export default function FeedPage() {
       .then((r) => r.json())
       .then((d) => setUserPhoto(d.profile?.photoUrl));
   }, [loadFeed]);
+
+  useLivePoll(() => loadFeed(true), FEED_POLL_MS);
 
   function handlePostCreated(post: PostData) {
     setPosts((prev) => [{ ...post, isOwnPost: true }, ...prev]);

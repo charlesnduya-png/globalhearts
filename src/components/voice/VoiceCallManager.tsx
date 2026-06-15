@@ -1,5 +1,7 @@
 "use client";
 
+import { VOICE_CALL_SIGNAL_MS } from "@/lib/live-refresh";
+
 import { useEffect, useRef, useState, useCallback } from "react";
 import Image from "next/image";
 import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff } from "lucide-react";
@@ -194,7 +196,7 @@ export function VoiceCallManager() {
 
         await setupPeer(data.call.id, true, callType);
 
-        pollRef.current = setInterval(() => pollSignaling(data.call.id, true), 1500);
+        pollRef.current = setInterval(() => pollSignaling(data.call.id, true), VOICE_CALL_SIGNAL_MS);
       } catch {
         cleanup();
         setCall(null);
@@ -215,7 +217,7 @@ export function VoiceCallManager() {
       });
 
       await setupPeer(callId, false, callType);
-      pollRef.current = setInterval(() => pollSignaling(callId, false), 1500);
+      pollRef.current = setInterval(() => pollSignaling(callId, false), VOICE_CALL_SIGNAL_MS);
     },
     [attachRemoteStream]
   );
@@ -264,7 +266,7 @@ export function VoiceCallManager() {
           callType: data.incoming.callType === "video" ? "video" : "voice",
         });
       }
-    }, 3000);
+    }, VOICE_CALL_SIGNAL_MS);
     return () => clearInterval(interval);
   }, [call, incoming]);
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { authFetch } from "@/lib/api";
+import { NAV_BADGES_POLL_MS, subscribeLiveRefresh } from "@/lib/live-refresh";
 
 export function useNavBadges() {
   const pathname = usePathname();
@@ -24,8 +25,12 @@ export function useNavBadges() {
 
   useEffect(() => {
     loadBadges();
-    const interval = setInterval(loadBadges, 30_000);
-    return () => clearInterval(interval);
+    const interval = setInterval(loadBadges, NAV_BADGES_POLL_MS);
+    const unsubscribe = subscribeLiveRefresh(loadBadges);
+    return () => {
+      clearInterval(interval);
+      unsubscribe();
+    };
   }, [loadBadges, pathname]);
 
   return { dateRequestCount, unreadMessagesCount, refreshBadges: loadBadges };

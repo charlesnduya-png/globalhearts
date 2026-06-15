@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Globe, Compass, RefreshCw, Users } from "lucide-react";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
@@ -10,6 +10,8 @@ import {
   type LiveRoomSummary,
 } from "@/components/rooms/LiveRoomsSection";
 import { authFetch } from "@/lib/api";
+import { EXPLORE_ROOMS_POLL_MS } from "@/lib/live-refresh";
+import { useLivePoll } from "@/hooks/useLivePoll";
 
 export default function ExplorePage() {
   const { t } = useLocale();
@@ -25,16 +27,15 @@ export default function ExplorePage() {
       .finally(() => setLoadingRooms(false));
   }, []);
 
-  useEffect(() => {
+  const loadUsers = useCallback(() => {
     authFetch("/api/users")
       .then((r) => r.json())
       .then((data) => setUsers(data.users || []))
       .finally(() => setLoadingUsers(false));
+  }, []);
 
-    loadRooms();
-    const interval = setInterval(loadRooms, 15_000);
-    return () => clearInterval(interval);
-  }, [loadRooms]);
+  useLivePoll(loadRooms, EXPLORE_ROOMS_POLL_MS);
+  useLivePoll(loadUsers, EXPLORE_ROOMS_POLL_MS);
 
   function handleFollow(userId: string, following: boolean, count: number) {
     setUsers((prev) =>

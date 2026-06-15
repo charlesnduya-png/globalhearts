@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Plus } from "lucide-react";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { authFetch } from "@/lib/api";
+import { FEED_POLL_MS } from "@/lib/live-refresh";
+import { useLivePoll } from "@/hooks/useLivePoll";
 import { cn } from "@/lib/utils";
 import { StoryViewer } from "./StoryViewer";
 import { CreateStoryModal } from "./CreateStoryModal";
@@ -30,15 +32,13 @@ export function StoriesBar() {
   const [showCreate, setShowCreate] = useState(false);
   const [viewIndex, setViewIndex] = useState<number | null>(null);
 
-  function loadStories() {
+  const loadStories = useCallback(() => {
     authFetch("/api/stories")
       .then((r) => r.json())
       .then((data) => setUsers(data.users || []));
-  }
-
-  useEffect(() => {
-    loadStories();
   }, []);
+
+  useLivePoll(loadStories, FEED_POLL_MS);
 
   const selfUser = users.find((u) => u.user.isSelf);
 

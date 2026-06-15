@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Bell, Heart, MessageCircle, UserPlus, Calendar } from "lucide-react";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { authFetch } from "@/lib/api";
+import { NOTIFICATIONS_POLL_MS, subscribeLiveRefresh } from "@/lib/live-refresh";
 import { timeAgo } from "@/lib/social";
 import { cn } from "@/lib/utils";
 
@@ -67,8 +68,12 @@ export function NotificationBell() {
 
   useEffect(() => {
     loadNotifications();
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
+    const interval = setInterval(loadNotifications, NOTIFICATIONS_POLL_MS);
+    const unsubscribe = subscribeLiveRefresh(loadNotifications);
+    return () => {
+      clearInterval(interval);
+      unsubscribe();
+    };
   }, [loadNotifications]);
 
   useEffect(() => {

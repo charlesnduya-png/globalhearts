@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPeerConnection, getLocalAudioStream } from "@/lib/webrtc";
 import { authFetch } from "@/lib/api";
+import { ROOM_SIGNAL_MS, ROOM_STATE_MS } from "@/lib/live-refresh";
 import { isOnStage, type RoomParticipantView } from "@/lib/rooms";
 
 export type RoomState = {
@@ -37,6 +38,14 @@ function stagePeers(participants: RoomParticipantView[], myUserId: string) {
   return participants.filter((p) => p.userId !== myUserId && isOnStage(p));
 }
 
+function stageFingerprint(participants: RoomParticipantView[], myUserId: string) {
+  const stage = stagePeers(participants, myUserId)
+    .map((p) => `${p.userId}:${p.seatIndex}:${p.selfMuted}:${p.mutedByHost}`)
+    .sort()
+    .join("|");
+  return `${stage}#${participants.length}`;
+}
+
 function mountAudioElement(audio: HTMLAudioElement) {
   audio.autoplay = true;
   audio.setAttribute("playsinline", "true");
@@ -59,6 +68,8 @@ export function useAudioRoom(roomId: string, myUserId: string) {
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, PeerEntry>>(new Map());
   const signalSinceRef = useRef(new Date(0).toISOString());
+  const roomFingerprintRef = useRef("");
+  const pollSignalsRef = useRef<(() => Promise<void>) | null>(null);
 
   const cleanupPeer = useCallback((userId: string) => {
     const entry = peersRef.current.get(userId);
@@ -271,6 +282,35 @@ export function useAudioRoom(roomId: string, myUserId: string) {
     [ensurePeer, flushIce, myUserId, sendSignal]
   );
 
+  const pollSignals = useCallback(async () => {
+    const res = await authFetch(
+      `/api/rooms/${roomId}/signal?since=${encodeURIComponent(signalSinceRef.current)}`
+    );
+    const data = await res.json();
+    if (!res.ok) return;
+
+    await Promise.all(
+      (data.signals || []).map((signal: { fromUserId: string; type: string; payload: string }) =>
+        handleSignal(signal.fromUserId, signal.type, signal.payload)
+      )
+    );
+
+    if (data.serverTime) {
+      signalSinceRef.current = data.serverTime;
+    }
+  }, [handleSignal, roomId]);
+
+  pollSignalsRef.current = pollSignals;
+
+  const burstSignals = useCallback(() => {
+    const poll = pollSignalsRef.current;
+    if (!poll) return;
+    void poll();
+    for (const delay of [120, 300, 600]) {
+      setTimeout(() => void pollSignalsRef.current?.(), delay);
+    }
+  }, []);
+
   const refreshRoom = useCallback(async () => {
     const res = await authFetch(`/api/rooms/${roomId}`);
     const data = await res.json();
@@ -309,24 +349,15 @@ export function useAudioRoom(roomId: string, myUserId: string) {
     }
 
     await syncPeers(data.room.participants || []);
+
+    const fp = stageFingerprint(data.room.participants || [], myUserId);
+    if (fp !== roomFingerprintRef.current) {
+      roomFingerprintRef.current = fp;
+      burstSignals();
+    }
+
     return data.room as RoomState;
-  }, [cleanupAll, cleanupPeer, connected, myUserId, roomId, stopMic, syncPeers]);
-
-  const pollSignals = useCallback(async () => {
-    const res = await authFetch(
-      `/api/rooms/${roomId}/signal?since=${encodeURIComponent(signalSinceRef.current)}`
-    );
-    const data = await res.json();
-    if (!res.ok) return;
-
-    for (const signal of data.signals || []) {
-      await handleSignal(signal.fromUserId, signal.type, signal.payload);
-    }
-
-    if (data.serverTime) {
-      signalSinceRef.current = data.serverTime;
-    }
-  }, [handleSignal, roomId]);
+  }, [burstSignals, cleanupAll, cleanupPeer, connected, myUserId, roomId, stopMic, syncPeers]);
 
   useEffect(() => {
     let active = true;
@@ -342,15 +373,23 @@ export function useAudioRoom(roomId: string, myUserId: string) {
         const roomData = joinData.room as RoomState;
         if (roomData) {
           setRoom(roomData);
-          await syncPeers(roomData.participants);
+          roomFingerprintRef.current = stageFingerprint(
+            roomData.participants || [],
+            myUserId
+          );
+          await Promise.all([
+            syncPeers(roomData.participants),
+            pollSignals(),
+          ]);
+          burstSignals();
         } else {
           await refreshRoom();
         }
         return true;
       }
 
-      if (attempt < 3 && joinData.error === "Room is not live") {
-        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      if (attempt < 5 && joinData.error === "Room is not live") {
+        await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
         return tryJoin(attempt + 1);
       }
 
@@ -379,23 +418,35 @@ export function useAudioRoom(roomId: string, myUserId: string) {
 
     boot();
 
+    const signalInterval = setInterval(() => {
+      void pollSignals();
+    }, ROOM_SIGNAL_MS);
+
     const roomInterval = setInterval(() => {
       refreshRoom().then((r) => {
         if (r?.status === "ended" || r?.ended) cleanupAll();
       });
-    }, 3000);
+    }, ROOM_STATE_MS);
 
-    const signalInterval = setInterval(() => {
-      pollSignals();
-    }, 1000);
+    function onVisible() {
+      if (document.visibilityState === "visible") {
+        void refreshRoom();
+        burstSignals();
+      }
+    }
+
+    window.addEventListener("focus", burstSignals);
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       active = false;
       clearInterval(roomInterval);
       clearInterval(signalInterval);
+      window.removeEventListener("focus", burstSignals);
+      document.removeEventListener("visibilitychange", onVisible);
       cleanupAll();
     };
-  }, [cleanupAll, pollSignals, refreshRoom, roomId, syncPeers]);
+  }, [burstSignals, cleanupAll, pollSignals, refreshRoom, roomId, syncPeers, myUserId]);
 
   const roomAction = useCallback(
     async (action: string, extras?: { userId?: string; seatIndex?: number; emoji?: string }) => {
@@ -409,10 +460,11 @@ export function useAudioRoom(roomId: string, myUserId: string) {
         setRoom(data.room);
         applyMuteState(data.room.participants);
         await syncPeers(data.room.participants);
+        burstSignals();
       }
       return { ok: res.ok, error: data.error, room: data.room as RoomState | undefined };
     },
-    [applyMuteState, roomId, syncPeers]
+    [applyMuteState, burstSignals, roomId, syncPeers]
   );
 
   const startMicrophone = useCallback(async () => {
@@ -427,14 +479,14 @@ export function useAudioRoom(roomId: string, myUserId: string) {
       const participants = room?.participants ?? [];
       await syncPeers(participants);
       await renegotiateAll();
-      await pollSignals();
+      burstSignals();
       return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Microphone unavailable";
       setMicError(msg);
       return false;
     }
-  }, [pollSignals, renegotiateAll, room?.participants, syncPeers]);
+  }, [burstSignals, renegotiateAll, room?.participants, syncPeers]);
 
   const takeSeat = useCallback(
     async (seatIndex: number) => {
@@ -447,11 +499,11 @@ export function useAudioRoom(roomId: string, myUserId: string) {
         stopMic();
       } else {
         await renegotiateAll();
-        await pollSignals();
+        burstSignals();
       }
       return result;
     },
-    [pollSignals, renegotiateAll, roomAction, startMicrophone, stopMic]
+    [burstSignals, renegotiateAll, roomAction, startMicrophone, stopMic]
   );
 
   const leaveSeat = useCallback(async () => {

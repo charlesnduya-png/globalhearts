@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -22,6 +22,8 @@ import { ProfileFollowStats } from "@/components/profile/ProfileFollowStats";
 import { AvatarWithStatus } from "@/components/presence/AvatarWithStatus";
 import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
 import { authFetch } from "@/lib/api";
+import { LIVE_REFRESH_MS } from "@/lib/live-refresh";
+import { useLivePoll } from "@/hooks/useLivePoll";
 import { countryFlag } from "@/lib/social";
 import { cn } from "@/lib/utils";
 
@@ -54,23 +56,24 @@ export default function UserProfilePage() {
   const [followLoading, setFollowLoading] = useState(false);
   const [showDateRequest, setShowDateRequest] = useState(false);
 
-  useEffect(() => {
-    function loadUser() {
-      authFetch(`/api/users/${userId}`)
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.user) {
-            setUser(data.user);
-            setPosts(data.posts || []);
-          }
-        })
-        .finally(() => setLoading(false));
-    }
-
-    loadUser();
-    const interval = setInterval(loadUser, 30_000);
-    return () => clearInterval(interval);
+  const loadUser = useCallback(() => {
+    authFetch(`/api/users/${userId}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.user) {
+          setUser(data.user);
+          setPosts(data.posts || []);
+        }
+      })
+      .finally(() => setLoading(false));
   }, [userId]);
+
+  useEffect(() => {
+    setLoading(true);
+    loadUser();
+  }, [loadUser]);
+
+  useLivePoll(loadUser, LIVE_REFRESH_MS);
 
   function handlePostDeleted(postId: string) {
     setPosts((prev) => prev.filter((p) => p.id !== postId));

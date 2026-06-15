@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MessageCircle, Phone, Video } from "lucide-react";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { authFetch } from "@/lib/api";
+import { CONVERSATIONS_POLL_MS } from "@/lib/live-refresh";
+import { useLivePoll } from "@/hooks/useLivePoll";
 import { startVoiceCall, startVideoCall } from "@/components/voice/VoiceCallManager";
 import { AvatarWithStatus } from "@/components/presence/AvatarWithStatus";
 import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
@@ -29,18 +31,18 @@ export default function MessagesPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    function loadConversations() {
-      authFetch("/api/conversations")
-        .then((r) => r.json())
-        .then((data) => setConversations(data.conversations || []))
-        .finally(() => setLoading(false));
-    }
-
-    loadConversations();
-    const interval = setInterval(loadConversations, 30_000);
-    return () => clearInterval(interval);
+  const loadConversations = useCallback(() => {
+    authFetch("/api/conversations")
+      .then((r) => r.json())
+      .then((data) => setConversations(data.conversations || []))
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadConversations();
+  }, [loadConversations]);
+
+  useLivePoll(loadConversations, CONVERSATIONS_POLL_MS);
 
   if (loading) {
     return (

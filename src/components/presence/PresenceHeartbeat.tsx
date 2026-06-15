@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { authFetch } from "@/lib/api";
 
-const HEARTBEAT_MS = 30_000;
+import { PRESENCE_HEARTBEAT_MS } from "@/lib/live-refresh";
 
 export function PresenceHeartbeat() {
   useEffect(() => {
@@ -13,7 +13,7 @@ export function PresenceHeartbeat() {
 
     ping();
 
-    const interval = setInterval(ping, HEARTBEAT_MS);
+    const interval = setInterval(ping, PRESENCE_HEARTBEAT_MS);
 
     function onVisible() {
       if (document.visibilityState === "visible") ping();

@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import Image from "next/image";
 import { ArrowLeft, Send, Phone, Video } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { authFetch } from "@/lib/api";
+import { CHAT_POLL_MS } from "@/lib/live-refresh";
+import { useLivePoll } from "@/hooks/useLivePoll";
 import { startVoiceCall, startVideoCall } from "@/components/voice/VoiceCallManager";
 import { AvatarWithStatus } from "@/components/presence/AvatarWithStatus";
 import { OnlineStatusBadge } from "@/components/presence/OnlineStatusBadge";
@@ -38,7 +40,7 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
   const apiBase =
     type === "dm" ? `/api/conversations/${chatId}` : `/api/messages/${chatId}`;
 
-  async function loadMessages() {
+  const loadMessages = useCallback(async () => {
     const res = await authFetch(apiBase);
     const data = await res.json();
     if (res.ok) {
@@ -48,13 +50,14 @@ export function ChatView({ type, chatId, onBack }: ChatViewProps) {
       setOtherUser(other);
     }
     setLoading(false);
-  }
+  }, [apiBase, type]);
 
   useEffect(() => {
+    setLoading(true);
     loadMessages();
-    const interval = setInterval(loadMessages, 4000);
-    return () => clearInterval(interval);
-  }, [chatId, type]);
+  }, [loadMessages]);
+
+  useLivePoll(loadMessages, CHAT_POLL_MS);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
